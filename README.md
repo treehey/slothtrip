@@ -6,7 +6,7 @@ SlothTrip Studio 是一个本地优先的可视化行程编排 Web 应用：用�
 
 ## 当前状态
 
-**M0（仓库与契约）已在本地完成并通过安装、质量检查、生产构建与 Chromium 冒烟测试。** GitHub Actions 工作流已就绪，但当前尚未关联远程仓库；在首次推送获得 CI 结果并完成里程碑审查前，不得开始 M1 业务功能。
+**M0（仓库与契约）已完成并通过本地验证与 GitHub Actions。** 仓库、Schema、提示词、fixtures、Studio 空壳和质量门禁均已就绪，可以开始 M1 导入流水线。
 
 开工入口见 [START-HERE.md](START-HERE.md)，文档地图与权威边界见 [docs/README.md](docs/README.md)。
 
@@ -21,14 +21,14 @@ prototype/   可直接预览的交互原型
 schema/      TripSpec Schema 1.1.0 与校验记录
 ```
 
-M0 会按架构新增 `apps/`、`packages/`、`tooling/`、工作区配置和 CI。
+M0 已按架构建立 `apps/`、`packages/`、`tooling/`、工作区配置和 CI。
 
 ## 开始开发
 
 1. 使用 Node.js 22 LTS（至少 22.12）和 pnpm 10。
 2. 完整阅读 [START-HERE.md](START-HERE.md) 指定的规范源。
-3. 只执行 [codex/00-bootstrap-m0.md](codex/00-bootstrap-m0.md)。
-4. 在首次推送后确认 CI 通过，并完成 [M0 审查记录](docs/milestone-reviews/m0.md)，再开始 M1。
+3. 查看已通过的 [M0 审查记录](docs/milestone-reviews/m0.md)。
+4. 从 [codex/01-import-m1.md](codex/01-import-m1.md) 开始 M1。
 
 ## M0 开发环境
 

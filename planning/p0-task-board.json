@@ -2,9 +2,9 @@
   "project": "SlothTrip",
   "plan_version": "0.1",
   "schema_version": "1.1.0",
-  "status": "m0_awaiting_remote_ci",
-  "next_gate": "GitHub Actions CI passes and the M0 milestone review is PASS.",
-  "start_milestone": "M0",
+  "status": "m0_complete",
+  "next_gate": "Complete M1 and record its milestone review as PASS before starting M2.",
+  "start_milestone": "M1",
   "milestones": [
     {
       "id": "M0",
