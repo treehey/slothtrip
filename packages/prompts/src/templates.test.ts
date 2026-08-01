@@ -18,5 +18,7 @@ describe("official prompt assets", () => {
     expect(prompt.schemaVersion).toBe(TRIPSPEC_SCHEMA_VERSION);
     expect(prompt.content).toContain("{{ISSUE_SUMMARY}}");
     expect(prompt.content).toContain("schema_version is unsupported");
+    expect(prompt.content).toContain("budget_target");
+    expect(prompt.content).toContain("protection");
   });
 });

@@ -77,16 +77,30 @@ importers:
         specifier: ^19.2.0
         version: 19.2.8(react@19.2.8)
 
-  packages/core: {}
+  packages/core:
+    dependencies:
+      "@slothtrip/schema":
+        specifier: workspace:*
+        version: link:../schema
 
   packages/importer:
     dependencies:
+      "@slothtrip/core":
+        specifier: workspace:*
+        version: link:../core
+      "@slothtrip/prompts":
+        specifier: workspace:*
+        version: link:../prompts
       "@slothtrip/schema":
         specifier: workspace:*
         version: link:../schema
       yaml:
         specifier: ^2.8.2
         version: 2.9.0
+    devDependencies:
+      "@slothtrip/test-fixtures":
+        specifier: workspace:*
+        version: link:../test-fixtures
 
   packages/map-provider: {}
 

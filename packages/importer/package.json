@@ -11,7 +11,12 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@slothtrip/core": "workspace:*",
+    "@slothtrip/prompts": "workspace:*",
     "@slothtrip/schema": "workspace:*",
     "yaml": "^2.8.2"
+  },
+  "devDependencies": {
+    "@slothtrip/test-fixtures": "workspace:*"
   }
 }

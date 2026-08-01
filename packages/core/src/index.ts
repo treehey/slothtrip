@@ -1,2 +1,13 @@
-/** Domain entities and commands are introduced in M2. */
-export const CORE_IMPLEMENTATION_MILESTONE = "M2" as const;
+export { createTripIssue, stableFingerprint } from "./issues.js";
+export { prepareWorkspaceCandidate, validateTripSpecSemantics } from "./semantic.js";
+export type { IssueInput, IssueSeverity, IssueStage, IssueStatus, TripIssue } from "./issues.js";
+export type {
+  CandidatePreparationResult,
+  WorkspaceDay,
+  WorkspaceDocument,
+  WorkspaceItineraryItem,
+  WorkspaceMeta,
+  WorkspaceTransportSegment,
+  RouteStatus,
+  ValueOrigin
+} from "./workspace.js";

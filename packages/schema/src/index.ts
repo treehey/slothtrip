@@ -8,6 +8,7 @@ export type {
   Day,
   Expense,
   Extensions,
+  Generator,
   Geo,
   ItineraryItem,
   JsonArray,
@@ -19,8 +20,12 @@ export type {
   Source,
   TimeSpec,
   Transport,
+  TransportMode,
+  Traveler,
   Trip,
   TripSpecDocument
 } from "./dto.js";
 export { tripSpecSchema } from "./schema.js";
+export { escapeJsonPointerSegment } from "./json-pointer.js";
+export { isJsonCompatible } from "./json-value.js";
 export { createTripSpecValidator } from "./validator.js";

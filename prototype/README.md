@@ -1,6 +1,11 @@
-# SlothTrip Studio 高保真交互原型
+# SlothTrip 交互原型
 
-这是一个纯前端、本地运行的产品设计原型，用于替代受额度限制的 Figma MCP 工作流。
+这里存放纯前端、本地运行的产品设计原型；它们用于验证交互与视觉方向，不属于生产代码、TripSpec 数据契约或当前里程碑范围。
+
+## 原型目录
+
+- 根目录：早期 Studio 高保真交互原型，支持 `?view=import`、`?view=planner` 和 `?view=diff`；
+- [map-first-v0.2/](map-first-v0.2/README.md)：地图优先的行程编排原型，含桌面与移动端截图。
 
 ## 页面
 
@@ -18,7 +23,7 @@ python -m http.server 8080
 
 然后打开 `http://localhost:8080`。
 
-## 设计方向
+## 早期 Studio 设计方向
 
 - iOS App 感
 - 高留白、轻边框、柔和阴影

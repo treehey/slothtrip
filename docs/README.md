@@ -15,7 +15,7 @@ SlothTrip 是产品品牌；TripSpec 是开放行程文件格式与 Schema 名�
 | 5 | [技术选型 v0.1](slothtrip-technical-research-selection-v0.1.md) | 技术栈、约束、风险和验证项 |
 | 6 | [Schema 迁移说明](schema-1.0-to-1.1-migration.md) | 1.0.0 到 1.1.0 的兼容和默认值规则 |
 
-当前实施入口是 [M0 提示词](../codex/00-bootstrap-m0.md)。后续提示词只能在前一里程碑退出标准通过后使用。
+当前实施入口是 [M2 提示词](../codex/02-domain-m2.md)。[M1 审查记录](milestone-reviews/m1.md)已通过；后续提示词只能在前一里程碑退出标准通过后使用。
 
 ## 权威边界
 
@@ -38,10 +38,11 @@ SlothTrip 是产品品牌；TripSpec 是开放行程文件格式与 Schema 名�
 | Schema 1.1.0 严格编译与示例校验 | 通过 | `schema/schema-validation-result.json` |
 | P0 任务、依赖、验收和测试拆分 | 通过 | `planning/` |
 | 分阶段实施与审查入口 | 通过 | `codex/` |
-| 可编译应用与依赖锁文件 | 通过（本地） | M0：`pnpm check`、`pnpm build`、Chromium smoke test |
-| GitHub Actions CI | 等待首次推送 | `.github/workflows/ci.yml` 已就绪，尚无远程执行证据 |
+| 可编译应用与依赖锁文件 | 通过 | M1：`pnpm check`、`pnpm build` |
+| GitHub Actions CI | 通过（M0） | [GitHub Actions CI #30698474701](https://github.com/treehey/slothtrip/actions/runs/30698474701) |
+| M1 导入流水线 | 通过（本地） | [M1 审查记录](milestone-reviews/m1.md) |
 
-因此当前结论是：**M0 本地实现已完成；远程 CI 与里程碑审查通过前，尚不能开始 M1。**
+因此当前结论是：**M1 已通过本地退出门禁，可以开始 M2；M1 变更推送后仍需由 GitHub Actions 复验。**
 
 ## 归档
 

@@ -111,19 +111,31 @@ export interface Expense {
   money: Money;
   description?: string;
   booking_status?: string;
-  paid_by_traveler_id?: string;
+  owner_traveler_id?: string;
   notes?: string;
   extensions?: Extensions;
 }
 
+export type TransportMode =
+  | "walk"
+  | "public_transit"
+  | "taxi"
+  | "car"
+  | "bike"
+  | "train"
+  | "flight"
+  | "ferry"
+  | "shuttle"
+  | "custom";
+
 export interface Transport {
-  mode: string;
+  mode: TransportMode;
   from_place_id?: string;
   to_place_id?: string;
   duration_minutes?: number;
   distance_km?: number;
-  source?: "ai" | "provider" | "manual" | "unknown";
-  status?: "planned" | "confirmed" | "needs_update" | "stale" | "unavailable";
+  source?: "ai" | "map" | "manual";
+  status?: "suggested" | "verified" | "manual_override" | "needs_update";
   expense?: Expense;
   note?: string;
   locked?: boolean;

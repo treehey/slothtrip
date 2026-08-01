@@ -15,7 +15,7 @@ export interface PromptDefinition {
 const sharedOutputRules = `
 - Output one complete TripSpec JSON document only. Do not use Markdown fences or explanatory text.
 - Set schema_version to ${TRIPSPEC_SCHEMA_VERSION}.
-- Preserve stable IDs, protected fields, notes, sources, bookings, expenses, and extensions when modifying an existing document.
+- Preserve stable IDs, budget_target, trip_expenses and nested expenses, booking data, protection, notes, sources, and extensions when modifying an existing document.
 - Use null-free JSON values that satisfy the supplied Schema. Do not invent coordinates, booking references, or provider IDs.
 `.trim();
 

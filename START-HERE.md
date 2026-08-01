@@ -2,16 +2,16 @@
 
 ## 当前状态
 
-产品需求、技术选型、系统架构、Schema 1.1.0 和 P0 开发计划已经完成并整理为单一入口。Schema 已使用 Ajv 2020 strict mode 与 `ajv-formats` 重新编译，官方示例校验通过。M0 已完成本地实现、验证和首次 GitHub Actions 远程 CI。
+产品需求、技术选型、系统架构、Schema 1.1.0 和 P0 开发计划已经完成并整理为单一入口。M0 已完成仓库与契约，M1 已完成从不可信 JSON/YAML 到隔离 `ImportPreview` 的安全导入流水线。
 
-> M0 里程碑审查已通过，可以开始 M1 导入流水线。
+> M1 里程碑审查已通过，可以开始 M2 工作区领域核心；M1 尚未实现正式导入提交。
 
 ## 使用方法
 
 1. 在本目录打开 Codex；
 2. 阅读 `README.md` 和 `docs/README.md`；
-3. 查看 [M0 审查记录](docs/milestone-reviews/m0.md)；
-4. 执行 `codex/01-import-m1.md` 开始 M1；
+3. 查看 [M1 审查记录](docs/milestone-reviews/m1.md)；
+4. 执行 `codex/02-domain-m2.md` 开始 M2；
 5. 完成后运行 `codex/milestone-review.md` 更新里程碑审查；
 6. 后续严格按编号推进。
 
@@ -31,24 +31,19 @@
 
 `docs/archive/` 只用于追溯，永远不覆盖上述规范源。
 
-## 第一轮完成标准
+## 当前里程碑边界
 
-M0 完成时应该只有：
+M1 已完成：
 
-- 可编译仓库；
-- Schema 包；
-- Prompts 包；
-- Fixtures；
-- 工具链；
-- CI；
-- Studio 空壳。
+- JSON/YAML 安全解析与硬限制；
+- Schema 1.0.0/1.1.0 校验和显式迁移；
+- 容错标准化、业务语义校验和统一 Issue；
+- `blocked / recovered / conformant` 隔离预览；
+- 摘要和修复提示词生成。
 
-不应该已有：
+M1 不包含：
 
-- 假地图；
-- 假导入流程；
-- 硬编码清远业务页面；
-- AI Diff；
-- 后端；
-- 实时地图 SDK；
-- P1 功能。
+- 写入 Workspace、Dexie 或 Redux；
+- 领域编辑命令、Undo/Redo 或 Export；
+- 导入 UI、地图或 Provider SDK；
+- 自动调用 AI 或业务后端。

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>SlothTrip Map-first Prototype v0.2</title>
+<style>
+:root{
+  --bg:#edf2f8; --glass:rgba(255,255,255,.78); --glass-strong:rgba(255,255,255,.92);
+  --line:rgba(34,52,82,.10); --text:#111827; --muted:#6e7890; --blue:#3478f6;
+  --blue-soft:#e9f1ff; --green:#2dbb73; --orange:#f5a23c; --red:#ef6262; --purple:#7559ef;
+  --shadow:0 20px 60px rgba(32,51,85,.12),0 3px 12px rgba(32,51,85,.06);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;font-family:var(--font);color:var(--text);overflow:hidden;background:var(--bg)}
+button{font:inherit;color:inherit}.app{height:100%;display:grid;grid-template-rows:72px 1fr;padding:12px;gap:12px;background:
+ radial-gradient(circle at 15% 0%,rgba(78,134,255,.11),transparent 35%),
+ radial-gradient(circle at 88% 10%,rgba(71,199,159,.09),transparent 28%),var(--bg)}
+.glass{background:var(--glass);border:1px solid rgba(255,255,255,.86);box-shadow:var(--shadow);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
+.topbar{border-radius:24px;display:flex;align-items:center;padding:0 14px 0 18px;z-index:20}.brand{display:flex;align-items:center;gap:11px;min-width:220px}.brandmark{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,#4f8aff,#245ae8);color:#fff;box-shadow:0 9px 23px rgba(52,120,246,.28);font-weight:800}.brand strong{font-size:19px}.trip-title{display:flex;align-items:center;gap:12px;margin:auto}.trip-title strong{font-size:20px}.save{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}.save i{width:8px;height:8px;border-radius:50%;background:var(--green)}.actions{display:flex;gap:9px;min-width:220px;justify-content:flex-end}.btn{border:0;border-radius:14px;padding:11px 15px;background:#fff;border:1px solid var(--line);cursor:pointer;font-weight:680}.btn.primary{background:linear-gradient(135deg,#3b80ff,#245ce9);color:#fff;border:0;box-shadow:0 8px 20px rgba(52,120,246,.25)}
+.workspace{position:relative;border-radius:30px;overflow:hidden;background:#dbe6ef;border:1px solid rgba(255,255,255,.8);box-shadow:var(--shadow)}
+.map{position:absolute;inset:0;background:linear-gradient(150deg,#eaf4ee,#e6eef9 55%,#e9f4f0)}.map svg{position:absolute;inset:0;width:100%;height:100%}
+.map-grid path{stroke:#fff;stroke-width:2;opacity:.7;fill:none}.river{stroke:#bad4e7;stroke-width:36;fill:none;opacity:.9}.river-core{stroke:#dceaf3;stroke-width:19;fill:none}.terrain{fill:#dcebdd;opacity:.75}.road{stroke:#ccd8e4;stroke-width:7;fill:none;stroke-linecap:round}.road.minor{stroke-width:3;opacity:.7}.route-shadow{stroke:#fff;stroke-width:15;fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:.95}.route-main{stroke:var(--blue);stroke-width:8;fill:none;stroke-linecap:round;stroke-linejoin:round}.route-warning{stroke:var(--red);stroke-width:8;fill:none;stroke-dasharray:10 10;stroke-linecap:round}.candidate-link{stroke:#93abcb;stroke-width:4;fill:none;stroke-dasharray:6 10;opacity:.8}
+.top-controls{position:absolute;top:18px;left:18px;right:18px;display:flex;justify-content:space-between;z-index:8;pointer-events:none}.day-switch,.map-tools,.mode-toggle{pointer-events:auto}.day-switch{display:flex;padding:5px;gap:5px;border-radius:17px}.day-switch button,.mode-toggle button{border:0;background:transparent;padding:10px 17px;border-radius:12px;color:#748097;cursor:pointer;font-weight:680}.day-switch button.active,.mode-toggle button.active{background:#fff;color:var(--blue);box-shadow:0 5px 14px rgba(38,56,88,.10)}.right-controls{display:flex;gap:10px}.mode-toggle{display:flex;padding:5px;border-radius:17px}.map-tools{display:flex;gap:7px}.circle-btn{width:44px;height:44px;border-radius:15px;border:1px solid var(--line);background:var(--glass-strong);box-shadow:0 7px 20px rgba(37,54,84,.09);cursor:pointer;font-size:18px}
+.summary-strip{position:absolute;top:88px;left:18px;z-index:8;display:flex;gap:9px}.summary-chip{display:flex;align-items:center;gap:9px;padding:10px 13px;border-radius:16px;font-size:13px}.summary-chip strong{font-size:15px}.summary-icon{width:30px;height:30px;border-radius:10px;display:grid;place-items:center}.summary-chip.route .summary-icon{background:#e7efff;color:var(--blue)}.summary-chip.budget .summary-icon{background:#fff0de;color:#d8831c}.summary-chip.issue .summary-icon{background:#ffeaea;color:var(--red)}
+.marker{position:absolute;transform:translate(-50%,-50%);z-index:6;cursor:pointer;transition:.25s}.pin{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:#fff;background:linear-gradient(145deg,#4e89ff,#2864ec);font-weight:800;font-size:17px;border:5px solid #fff;box-shadow:0 10px 24px rgba(52,120,246,.28)}.pin.hotel{background:linear-gradient(145deg,#866af7,#6551da)}.pin.meal{background:linear-gradient(145deg,#ffb259,#e88a24)}.pin.warning{background:linear-gradient(145deg,#ff7d7d,#e24f4f)}.marker.active .pin{transform:scale(1.12);box-shadow:0 0 0 8px rgba(52,120,246,.15),0 12px 28px rgba(52,120,246,.32)}.label{position:absolute;top:56px;left:50%;transform:translateX(-50%);white-space:nowrap;background:rgba(255,255,255,.93);border:1px solid var(--line);padding:7px 10px;border-radius:12px;font-size:12px;font-weight:720;box-shadow:0 7px 18px rgba(32,48,78,.09)}
+.candidate-marker{position:absolute;transform:translate(-50%,-50%);z-index:5;cursor:pointer;transition:.22s}.candidate-orb{width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.72);border:2px dashed #8ca6ca;display:grid;place-items:center;color:#5f7391;font-weight:800;backdrop-filter:blur(8px)}.candidate-marker:hover .candidate-orb,.candidate-marker.selected .candidate-orb{background:#fff;border-style:solid;border-color:var(--blue);color:var(--blue);transform:scale(1.08)}.candidate-marker .label{opacity:.75}.candidate-marker:hover .label,.candidate-marker.selected .label{opacity:1}
+.issue-bubble{position:absolute;z-index:9;left:62%;top:35%;padding:10px 13px;border-radius:15px;background:rgba(255,248,248,.95);border:1px solid rgba(239,98,98,.25);box-shadow:0 12px 30px rgba(110,50,50,.12);display:flex;align-items:center;gap:8px;font-size:12px;color:#b83e3e}.issue-bubble b{font-size:14px}.issue-bubble button{border:0;background:transparent;color:#d14d4d;cursor:pointer;font-weight:750}
+.inspector{position:absolute;right:18px;top:88px;width:310px;border-radius:24px;padding:17px;z-index:10;transition:.25s}.inspector-head{display:flex;gap:12px;align-items:center}.mini-photo{width:78px;height:66px;border-radius:16px;background:linear-gradient(160deg,#9bd5d8 0 32%,#31745f 33% 58%,#1c493a 59%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}.inspector-head strong,.inspector-head span{display:block}.inspector-head strong{font-size:18px}.inspector-head span{font-size:12px;color:var(--muted);margin-top:5px}.stat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}.stat{background:rgba(246,248,252,.78);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center}.stat span{display:block;color:var(--muted);font-size:10px}.stat strong{display:block;margin-top:5px;font-size:14px}.inspector-actions{display:flex;gap:8px;margin-top:13px}.inspector-actions button{flex:1;border:0;border-radius:13px;padding:10px;background:#f2f5fa;cursor:pointer;font-weight:680}.inspector-actions .accent{background:var(--blue);color:#fff}
+.candidate-drawer{position:absolute;left:18px;bottom:164px;width:326px;border-radius:24px;padding:16px;z-index:11;transform:translateY(14px);opacity:0;pointer-events:none;transition:.25s}.candidate-drawer.open{transform:none;opacity:1;pointer-events:auto}.drawer-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.drawer-head strong{font-size:17px}.drawer-head button{border:0;background:transparent;font-size:20px;cursor:pointer}.candidate-cards{display:grid;gap:9px}.candidate-card{display:grid;grid-template-columns:48px 1fr auto;gap:10px;align-items:center;padding:9px;border-radius:16px;background:rgba(255,255,255,.78);border:1px solid var(--line);cursor:pointer}.candidate-thumb{width:48px;height:48px;border-radius:13px}.thumb-a{background:linear-gradient(160deg,#b6ddff 0 34%,#90c594 35% 60%,#3f7a51 61%)}.thumb-b{background:linear-gradient(160deg,#d4c2ff 0 30%,#6f5b88 31% 55%,#39384b 56%)}.thumb-c{background:linear-gradient(160deg,#ffd07e 0 22%,#7a4751 23% 58%,#20293a 59%)}.candidate-card strong,.candidate-card span{display:block}.candidate-card span{font-size:11px;color:var(--muted);margin-top:3px}.candidate-card button{width:30px;height:30px;border-radius:50%;border:1px solid #cbd9f8;background:#f5f8ff;color:var(--blue);font-size:18px;cursor:pointer}
+.timeline-dock{position:absolute;left:18px;right:18px;bottom:18px;height:130px;border-radius:28px;padding:14px 16px;z-index:12;display:grid;grid-template-columns:auto 1fr auto;gap:14px;align-items:center}.dock-title{width:160px}.dock-title span,.dock-title strong{display:block}.dock-title span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}.dock-title strong{font-size:18px;margin-top:5px}.timeline-track{display:flex;align-items:center;gap:8px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}.timeline-track::-webkit-scrollbar{display:none}.stop-card{min-width:148px;height:82px;border-radius:18px;background:rgba(255,255,255,.82);border:1px solid var(--line);padding:10px;cursor:grab;display:grid;grid-template-columns:28px 1fr;gap:8px;transition:.2s}.stop-card:active{cursor:grabbing}.stop-card.dragging{opacity:.5;transform:scale(.97)}.stop-num{width:28px;height:28px;border-radius:9px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;font-weight:800;font-size:12px}.stop-card strong,.stop-card span{display:block}.stop-card strong{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.stop-card span{font-size:11px;color:var(--muted);margin-top:5px}.connector{color:#8ea0ba;font-size:19px}.dock-actions{display:flex;flex-direction:column;gap:7px}.dock-actions button{border:0;border-radius:13px;padding:10px 13px;cursor:pointer;font-weight:700}.dock-actions .candidate-btn{background:#fff;border:1px solid var(--line)}.dock-actions .save-btn{background:var(--blue);color:#fff}
+.option-switch{position:absolute;left:50%;transform:translateX(-50%);bottom:160px;border-radius:18px;padding:5px;z-index:10;display:flex;gap:4px}.option-switch button{border:0;background:transparent;padding:10px 15px;border-radius:13px;color:#6f7b91;cursor:pointer;font-weight:700}.option-switch button.active{background:#fff;color:var(--blue);box-shadow:0 5px 14px rgba(38,56,88,.10)}
+.toast{position:absolute;left:50%;top:20px;transform:translate(-50%,-10px);opacity:0;z-index:30;padding:11px 16px;border-radius:999px;background:#111827;color:#fff;transition:.25s;font-size:13px;box-shadow:0 15px 35px rgba(17,24,39,.25)}.toast.show{opacity:1;transform:translate(-50%,0)}
+@media(max-width:980px){.inspector{width:270px}.candidate-drawer{width:280px}.summary-chip.issue{display:none}.dock-title{width:120px}.timeline-dock{grid-template-columns:auto 1fr}.dock-actions{display:none}}
+@media(max-width:720px){body{overflow:auto}.app{height:auto;min-height:100%;padding:8px;grid-template-rows:64px 780px}.topbar{border-radius:20px}.brand{min-width:auto}.brand span,.trip-title .save,.actions .btn:not(.primary){display:none}.trip-title{margin-left:18px}.actions{min-width:auto}.workspace{border-radius:24px}.top-controls{top:12px;left:12px;right:12px}.right-controls .mode-toggle{display:none}.summary-strip{top:70px;left:12px}.summary-chip{padding:8px 10px}.summary-chip.budget{display:none}.inspector{display:none}.timeline-dock{left:10px;right:10px;bottom:10px;height:156px;display:block;padding:12px}.dock-title{width:auto;margin-bottom:8px}.dock-title span{display:none}.dock-title strong{font-size:15px}.stop-card{min-width:132px;height:74px}.candidate-drawer{left:10px;right:10px;bottom:176px;width:auto}.option-switch{bottom:174px}.issue-bubble{display:none}.marker .label,.candidate-marker .label{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar glass">
+    <div class="brand"><div class="brandmark">ST</div><strong>SlothTrip Studio</strong></div>
+    <div class="trip-title"><strong>清远 3 天 2 夜</strong><span class="save"><i></i>已自动保存 10:42</span></div>
+    <div class="actions"><button class="btn">导入</button><button class="btn">导出</button><button class="btn primary">保存方案</button></div>
+  </header>
+
+  <main class="workspace">
+    <div class="map" id="mapCanvas">
+      <svg viewBox="0 0 1600 900" preserveAspectRatio="none" aria-label="清远第一天路线示意图">
+        <path class="terrain" d="M0 0h520c-48 90-18 174-107 221S228 287 168 380 94 549 0 592Z"/>
+        <path class="terrain" d="M1600 0h-420c-2 90 36 169 120 222s112 133 67 219-4 170 233 222Z"/>
+        <g class="map-grid">
+          <path d="M0 150C210 105 325 207 520 161S900 88 1100 143s307 43 500-25"/>
+          <path d="M0 340c170-53 284 29 478-30s405-60 566 12 365 90 556 12"/>
+          <path d="M0 565c201-44 360 44 550-18s364-51 540 12 331 69 510 4"/>
+          <path d="M200 0c-9 193 38 307-4 460s-25 285 20 440M500 0c-30 166 21 304-11 447s11 304 32 453M840 0c22 187-24 319 10 465s-7 283-21 435M1190 0c-36 177 9 311-24 454s17 284 26 446"/>
+        </g>
+        <path class="river" d="M120 800C280 650 230 510 430 445S655 265 840 318s211 198 420 76 177-275 340-305"/>
+        <path class="river-core" d="M120 800C280 650 230 510 430 445S655 265 840 318s211 198 420 76 177-275 340-305"/>
+        <path class="road" d="M95 710C280 612 405 641 555 550s290-136 490-128 311-71 470-188"/>
+        <path class="road minor" d="M270 120c121 96 220 112 365 77s258-43 381 24 223 111 386 45"/>
+        <path class="road minor" d="M420 850c9-178 87-285 216-368s245-146 303-298"/>
+        <polyline id="routeShadow" class="route-shadow" points=""/>
+        <polyline id="routeMain" class="route-main" points=""/>
+        <line id="warningLine" class="route-warning" x1="0" y1="0" x2="0" y2="0"/>
+        <line id="candidateLine" class="candidate-link" x1="0" y1="0" x2="0" y2="0"/>
+      </svg>
+    </div>
+
+    <div class="top-controls">
+      <div class="day-switch glass"><button class="active">D1</button><button>D2</button><button>D3</button></div>
+      <div class="right-controls">
+        <div class="mode-toggle glass"><button class="active">路线</button><button>热力</button><button>预算</button></div>
+        <div class="map-tools"><button class="circle-btn">＋</button><button class="circle-btn">−</button><button class="circle-btn">⌖</button></div>
+      </div>
+    </div>
+
+    <div class="summary-strip">
+      <div class="summary-chip route glass"><div class="summary-icon">↗</div><div><span>总通勤</span><strong id="travelTime">2h 10m</strong></div></div>
+      <div class="summary-chip budget glass"><div class="summary-icon">¥</div><div><span>人均预算</span><strong id="budget">¥1,380</strong></div></div>
+      <div class="summary-chip issue glass"><div class="summary-icon">!</div><div><span>路线问题</span><strong id="issueCount">1 项</strong></div></div>
+    </div>
+
+    <div id="markers"></div>
+    <div id="candidateMarkers"></div>
+
+    <div class="issue-bubble" id="issueBubble"><b>绕路 42 分钟</b><span>第三段距离过长</span><button id="fixRoute">优化</button></div>
+
+    <section class="inspector glass" id="inspector">
+      <div class="inspector-head"><div class="mini-photo" id="inspectorPhoto"></div><div><strong id="inspectorTitle">古龙峡漂流</strong><span id="inspectorMeta">09:00 · 建议 2.5 小时</span></div></div>
+      <div class="stat-row"><div class="stat"><span>门票</span><strong id="statPrice">¥108</strong></div><div class="stat"><span>下一段</span><strong id="statNext">40m</strong></div><div class="stat"><span>状态</span><strong id="statStatus">必去</strong></div></div>
+      <div class="inspector-actions"><button>查看攻略</button><button class="accent" id="replaceBtn">替换地点</button></div>
+    </section>
+
+    <section class="candidate-drawer glass" id="candidateDrawer">
+      <div class="drawer-head"><strong>附近候选</strong><button id="closeDrawer">×</button></div>
+      <div class="candidate-cards">
+        <article class="candidate-card" data-id="huangteng"><div class="candidate-thumb thumb-a"></div><div><strong>黄腾峡漂流</strong><span>更刺激 · +¥60</span></div><button>＋</button></article>
+        <article class="candidate-card" data-id="feilai"><div class="candidate-thumb thumb-b"></div><div><strong>飞来湖公园</strong><span>更轻松 · −45m</span></div><button>＋</button></article>
+        <article class="candidate-card" data-id="night"><div class="candidate-thumb thumb-c"></div><div><strong>洲心夜市</strong><span>顺路 · 晚餐</span></div><button>＋</button></article>
+      </div>
+    </section>
+
+    <div class="option-switch glass"><button class="active" data-option="A">A 古龙峡</button><button data-option="B">B 黄腾峡</button></div>
+
+    <section class="timeline-dock glass">
+      <div class="dock-title"><span>拖动调整顺序</span><strong>第一天路线</strong></div>
+      <div class="timeline-track" id="timeline"></div>
+      <div class="dock-actions"><button class="candidate-btn" id="openCandidates">候选地点</button><button class="save-btn" id="savePlan">保存方案</button></div>
+    </section>
+
+    <div class="toast" id="toast">路线已更新</div>
+  </main>
+</div>
+<script>
+const places={
+  station:{id:'station',name:'清远站',time:'08:30',meta:'抵达',x:12,y:78,price:'—',next:'40m',status:'固定',kind:'station'},
+  gulong:{id:'gulong',name:'古龙峡漂流',time:'09:30',meta:'建议 2.5 小时',x:35,y:22,price:'¥108',next:'25m',status:'必去',kind:'water'},
+  lunch:{id:'lunch',name:'景区午餐',time:'12:20',meta:'约 1 小时',x:48,y:43,price:'¥60',next:'35m',status:'想去',kind:'meal'},
+  glass:{id:'glass',name:'云天玻霸',time:'14:20',meta:'高空观景',x:64,y:29,price:'¥68',next:'42m',status:'想去',kind:'view'},
+  hotel:{id:'hotel',name:'市区酒店',time:'17:30',meta:'已付款',x:76,y:63,price:'¥240',next:'20m',status:'固定',kind:'hotel'},
+  night:{id:'night',name:'洲心夜市',time:'19:00',meta:'本地美食',x:87,y:75,price:'¥100',next:'—',status:'想去',kind:'meal'},
+  huangteng:{id:'huangteng',name:'黄腾峡漂流',time:'09:30',meta:'更刺激 · 3 小时',x:42,y:16,price:'¥168',next:'32m',status:'候选',kind:'water'},
+  feilai:{id:'feilai',name:'飞来湖公园',time:'15:00',meta:'轻松休闲',x:57,y:70,price:'¥0',next:'18m',status:'候选',kind:'park'}
+};
+let order=['station','gulong','lunch','glass','hotel','night'];
+let selected='gulong';
+let dragged=null;
+const mapSvg=document.querySelector('.map svg');
+const VB={w:1600,h:900};
+const markers=document.getElementById('markers');
+const candidateMarkers=document.getElementById('candidateMarkers');
+const timeline=document.getElementById('timeline');
+const routeMain=document.getElementById('routeMain');
+const routeShadow=document.getElementById('routeShadow');
+const warningLine=document.getElementById('warningLine');
+const candidateLine=document.getElementById('candidateLine');
+const toast=document.getElementById('toast');
+function point(p){return `${p.x/100*VB.w},${p.y/100*VB.h}`}
+function showToast(msg){toast.textContent=msg;toast.classList.add('show');setTimeout(()=>toast.classList.remove('show'),1500)}
+function render(){
+  markers.innerHTML=''; candidateMarkers.innerHTML=''; timeline.innerHTML='';
+  order.forEach((id,i)=>{
+    const p=places[id];
+    const m=document.createElement('div');m.className='marker'+(id===selected?' active':'');m.style.left=p.x+'%';m.style.top=p.y+'%';m.dataset.id=id;
+    let cls=''; if(p.kind==='hotel')cls=' hotel'; else if(p.kind==='meal')cls=' meal';
+    m.innerHTML=`<div class="pin${cls}">${i+1}</div><div class="label">${p.name}</div>`;markers.appendChild(m);
+    m.addEventListener('click',()=>{selected=id;updateInspector();render()});
+    const card=document.createElement('article');card.className='stop-card';card.draggable=true;card.dataset.id=id;
+    card.innerHTML=`<div class="stop-num">${i+1}</div><div><strong>${p.name}</strong><span>${p.time} · ${p.meta}</span></div>`;
+    card.addEventListener('dragstart',()=>{dragged=id;card.classList.add('dragging')});
+    card.addEventListener('dragend',()=>{dragged=null;card.classList.remove('dragging')});
+    card.addEventListener('dragover',e=>e.preventDefault());
+    card.addEventListener('drop',e=>{e.preventDefault();if(!dragged||dragged===id)return;const a=order.indexOf(dragged),b=order.indexOf(id);order.splice(a,1);order.splice(b,0,dragged);selected=dragged;render();showToast('顺序已更新')});
+    timeline.appendChild(card);
+    if(i<order.length-1){const c=document.createElement('div');c.className='connector';c.textContent='›';timeline.appendChild(c)}
+  });
+  ['huangteng','feilai'].filter(id=>!order.includes(id)).forEach(id=>{
+    const p=places[id];const c=document.createElement('div');c.className='candidate-marker';c.style.left=p.x+'%';c.style.top=p.y+'%';c.dataset.id=id;
+    c.innerHTML=`<div class="candidate-orb">＋</div><div class="label">${p.name}</div>`;candidateMarkers.appendChild(c);
+    c.addEventListener('click',()=>{document.getElementById('candidateDrawer').classList.add('open');candidateLine.setAttribute('x1',p.x/100*VB.w);candidateLine.setAttribute('y1',p.y/100*VB.h);const near=places[order[3]];candidateLine.setAttribute('x2',near.x/100*VB.w);candidateLine.setAttribute('y2',near.y/100*VB.h)});
+  });
+  const pts=order.map(id=>point(places[id])).join(' ');routeShadow.setAttribute('points',pts);routeMain.setAttribute('points',pts);
+  const a=places[order[2]],b=places[order[3]];warningLine.setAttribute('x1',a.x/100*VB.w);warningLine.setAttribute('y1',a.y/100*VB.h);warningLine.setAttribute('x2',b.x/100*VB.w);warningLine.setAttribute('y2',b.y/100*VB.h);
+  updateInspector();
+}
+function updateInspector(){const p=places[selected];document.getElementById('inspectorTitle').textContent=p.name;document.getElementById('inspectorMeta').textContent=`${p.time} · ${p.meta}`;document.getElementById('statPrice').textContent=p.price;document.getElementById('statNext').textContent=p.next;document.getElementById('statStatus').textContent=p.status;}
+function addCandidate(id){if(order.includes(id))return;const insert=Math.max(1,order.length-2);order.splice(insert,0,id);selected=id;document.getElementById('candidateDrawer').classList.remove('open');candidateLine.setAttribute('x1',0);candidateLine.setAttribute('y1',0);candidateLine.setAttribute('x2',0);candidateLine.setAttribute('y2',0);render();showToast('候选地点已加入路线')}
+function chooseOption(opt){document.querySelectorAll('.option-switch button').forEach(b=>b.classList.toggle('active',b.dataset.option===opt));const target=opt==='A'?'gulong':'huangteng';const other=opt==='A'?'huangteng':'gulong';const idx=order.indexOf(other);if(idx>=0)order[idx]=target;else if(!order.includes(target))order.splice(1,0,target);selected=target;document.getElementById('travelTime').textContent=opt==='A'?'2h 10m':'2h 38m';document.getElementById('budget').textContent=opt==='A'?'¥1,380':'¥1,440';render();showToast(opt==='A'?'已切换古龙峡方案':'已切换黄腾峡方案')}
+document.querySelectorAll('.option-switch button').forEach(b=>b.addEventListener('click',()=>chooseOption(b.dataset.option)));
+document.querySelectorAll('.candidate-card').forEach(c=>c.addEventListener('click',()=>addCandidate(c.dataset.id)));
+document.getElementById('openCandidates').addEventListener('click',()=>document.getElementById('candidateDrawer').classList.toggle('open'));
+document.getElementById('closeDrawer').addEventListener('click',()=>document.getElementById('candidateDrawer').classList.remove('open'));
+document.getElementById('replaceBtn').addEventListener('click',()=>document.getElementById('candidateDrawer').classList.add('open'));
+document.getElementById('savePlan').addEventListener('click',()=>showToast('方案已保存到本地'));
+document.getElementById('fixRoute').addEventListener('click',()=>{const i=order.indexOf('glass');const j=order.indexOf('lunch');if(i>=0&&j>=0){order.splice(i,1);order.splice(j+1,0,'glass')}document.getElementById('issueBubble').style.display='none';document.getElementById('issueCount').textContent='0 项';document.getElementById('travelTime').textContent='1h 42m';warningLine.style.display='none';render();showToast('已减少约 42 分钟绕路')});
+document.querySelectorAll('.day-switch button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.day-switch button').forEach(x=>x.classList.remove('active'));b.classList.add('active');showToast(`已切换到 ${b.textContent}`)}));
+render();
+</script>
+</body>
+</html>
