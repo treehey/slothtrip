@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.1.0",
+  "trip": {
+    "id": "trip_booking_protection",
+    "title": "Booking and protection fixture",
+    "start_date": "2026-08-15",
+    "end_date": "2026-08-15",
+    "default_currency": "CNY"
+  },
+  "places": [],
+  "days": [
+    {
+      "id": "day_1",
+      "date": "2026-08-15",
+      "items": [
+        {
+          "id": "item_booked",
+          "type": "other",
+          "title": "Protected booking",
+          "booking": {
+            "required": true,
+            "status": "booked",
+            "reference_code": "FIXTURE-BOOKING"
+          },
+          "protection": "booked"
+        }
+      ]
+    }
+  ]
+}

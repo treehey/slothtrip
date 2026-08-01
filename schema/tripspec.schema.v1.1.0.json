@@ -1,0 +1,1027 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tripspec.dev/schema/v1.1/tripspec.schema.json",
+  "title": "TripSpec Schema v1.1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "trip",
+    "places",
+    "days"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.1.0"
+    },
+    "document_id": {
+      "$ref": "#/$defs/id"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "generator": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "trip": {
+      "$ref": "#/$defs/trip"
+    },
+    "travelers": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/traveler"
+      },
+      "default": []
+    },
+    "places": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/place"
+      }
+    },
+    "days": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/day"
+      }
+    },
+    "candidate_items": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/candidate"
+      },
+      "default": []
+    },
+    "alternative_groups": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/alternativeGroup"
+      },
+      "default": []
+    },
+    "trip_expenses": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/expense"
+      },
+      "default": []
+    },
+    "extensions": {
+      "$ref": "#/$defs/extensions"
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9._:-]{2,127}$"
+    },
+    "extensions": {
+      "type": "object",
+      "additionalProperties": true,
+      "propertyNames": {
+        "pattern": "^[A-Za-z][A-Za-z0-9._-]+$"
+      }
+    },
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "amount",
+        "currency"
+      ],
+      "properties": {
+        "amount": {
+          "type": "number",
+          "minimum": 0
+        },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "per": {
+          "enum": [
+            "total",
+            "person",
+            "room",
+            "item"
+          ],
+          "default": "total"
+        },
+        "certainty": {
+          "enum": [
+            "estimated",
+            "confirmed",
+            "paid"
+          ],
+          "default": "estimated"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "platform"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "platform": {
+          "enum": [
+            "xiaohongshu",
+            "douyin",
+            "bilibili",
+            "website",
+            "map",
+            "friend",
+            "ai",
+            "other"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "author": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "trip": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "start_date",
+        "end_date",
+        "default_currency"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "summary": {
+          "type": "string"
+        },
+        "start_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "end_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "timezone": {
+          "type": "string",
+          "default": "Asia/Shanghai"
+        },
+        "locale": {
+          "type": "string",
+          "default": "zh-CN"
+        },
+        "default_currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$"
+        },
+        "destination": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "country_code": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+            },
+            "country": {
+              "type": "string"
+            },
+            "region": {
+              "type": "string"
+            },
+            "city": {
+              "type": "string"
+            },
+            "display_name": {
+              "type": "string"
+            }
+          }
+        },
+        "traveler_count": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pace": {
+          "enum": [
+            "relaxed",
+            "balanced",
+            "intensive",
+            "unspecified"
+          ]
+        },
+        "budget_target": {
+          "$ref": "#/$defs/money"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        }
+      }
+    },
+    "traveler": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "display_name"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "planner",
+            "participant",
+            "viewer"
+          ]
+        },
+        "notes": {
+          "type": "string"
+        }
+      }
+    },
+    "geo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "latitude",
+        "longitude"
+      ],
+      "properties": {
+        "latitude": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "longitude": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "crs": {
+          "type": "string",
+          "enum": [
+            "WGS84",
+            "GCJ02",
+            "BD09",
+            "UNKNOWN"
+          ],
+          "default": "UNKNOWN",
+          "description": "Coordinate reference system. Missing legacy values normalize to UNKNOWN."
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "ai",
+            "provider",
+            "manual",
+            "imported",
+            "unknown"
+          ],
+          "default": "unknown"
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false,
+          "description": "When true, automatic provider matching must not overwrite the coordinate."
+        }
+      }
+    },
+    "place": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "category": {
+          "enum": [
+            "attraction",
+            "restaurant",
+            "hotel",
+            "station",
+            "airport",
+            "shopping",
+            "activity",
+            "meeting_point",
+            "other"
+          ]
+        },
+        "address": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "country_code": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "geo": {
+          "$ref": "#/$defs/geo"
+        },
+        "provider_refs": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "match_status": {
+          "enum": [
+            "confirmed",
+            "auto_matched",
+            "needs_confirmation",
+            "unmatched"
+          ]
+        },
+        "match_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "opening_hours_note": {
+          "type": "string"
+        },
+        "indoor_outdoor": {
+          "enum": [
+            "indoor",
+            "outdoor",
+            "mixed",
+            "unknown"
+          ]
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        },
+        "notes": {
+          "type": "string"
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        },
+        "match_source": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "provider",
+            "ai",
+            "imported",
+            "unknown"
+          ],
+          "default": "unknown"
+        },
+        "match_provider_id": {
+          "type": "string"
+        }
+      }
+    },
+    "timeSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "precision"
+      ],
+      "properties": {
+        "precision": {
+          "enum": [
+            "unscheduled",
+            "period",
+            "approximate",
+            "exact",
+            "range"
+          ]
+        },
+        "period": {
+          "enum": [
+            "early_morning",
+            "morning",
+            "noon",
+            "afternoon",
+            "evening",
+            "night"
+          ]
+        },
+        "start": {
+          "type": "string",
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "end": {
+          "type": "string",
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "approximate_start": {
+          "type": "string",
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "duration_minutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10080
+        },
+        "flexibility_minutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1440
+        },
+        "note": {
+          "type": "string"
+        },
+        "end_day_offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7,
+          "default": 0,
+          "description": "Number of calendar days after the owning Day for the end time. P0 supports 0 and 1."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "precision": {
+                "const": "period"
+              }
+            }
+          },
+      "then": {
+        "properties": {
+          "period": true
+        },
+        "required": [
+          "period"
+        ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "precision": {
+                "const": "approximate"
+              }
+            }
+          },
+      "then": {
+        "properties": {
+          "approximate_start": true
+        },
+        "required": [
+          "approximate_start"
+        ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "precision": {
+                "const": "exact"
+              }
+            }
+          },
+      "then": {
+        "properties": {
+          "start": true
+        },
+        "required": [
+          "start"
+        ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "precision": {
+                "const": "range"
+              }
+            }
+          },
+      "then": {
+        "properties": {
+          "start": true,
+          "end": true
+        },
+        "required": [
+          "start",
+              "end"
+            ]
+          }
+        }
+      ]
+    },
+    "booking": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "not_required",
+            "unhandled",
+            "to_book",
+            "booked",
+            "cancelled"
+          ]
+        },
+        "opens_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "deadline": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "reference_code": {
+          "type": "string"
+        },
+        "owner_traveler_id": {
+          "$ref": "#/$defs/id"
+        },
+        "note": {
+          "type": "string"
+        }
+      }
+    },
+    "expense": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "category",
+        "money"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "category": {
+          "enum": [
+            "intercity_transport",
+            "local_transport",
+            "accommodation",
+            "food",
+            "ticket_activity",
+            "shopping",
+            "other"
+          ]
+        },
+        "money": {
+          "$ref": "#/$defs/money"
+        },
+        "description": {
+          "type": "string"
+        },
+        "owner_traveler_id": {
+          "$ref": "#/$defs/id"
+        },
+        "booking_status": {
+          "enum": [
+            "none",
+            "to_pay",
+            "paid",
+            "refunded"
+          ]
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        }
+      }
+    },
+    "transport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "walk",
+            "public_transit",
+            "taxi",
+            "car",
+            "bike",
+            "train",
+            "flight",
+            "ferry",
+            "shuttle",
+            "custom"
+          ]
+        },
+        "from_place_id": {
+          "$ref": "#/$defs/id"
+        },
+        "to_place_id": {
+          "$ref": "#/$defs/id"
+        },
+        "duration_minutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "distance_km": {
+          "type": "number",
+          "minimum": 0
+        },
+        "source": {
+          "enum": [
+            "ai",
+            "map",
+            "manual"
+          ]
+        },
+        "status": {
+          "enum": [
+            "suggested",
+            "verified",
+            "manual_override",
+            "needs_update"
+          ]
+        },
+        "expense": {
+          "$ref": "#/$defs/expense"
+        },
+        "note": {
+          "type": "string"
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        },
+        "locked": {
+          "type": "boolean",
+          "default": false
+        },
+        "provider_id": {
+          "type": "string"
+        },
+        "calculated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "title",
+        "time"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "type": {
+          "enum": [
+            "attraction",
+            "meal",
+            "accommodation",
+            "intercity_transport",
+            "local_transport",
+            "rest",
+            "free_time",
+            "note",
+            "other"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "place_id": {
+          "$ref": "#/$defs/id"
+        },
+        "time": {
+          "$ref": "#/$defs/timeSpec"
+        },
+        "transport_from_previous": {
+          "$ref": "#/$defs/transport"
+        },
+        "expenses": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/expense"
+          }
+        },
+        "booking": {
+          "$ref": "#/$defs/booking"
+        },
+        "protection": {
+          "enum": [
+            "normal",
+            "prefer_keep",
+            "confirmed",
+            "booked",
+            "paid"
+          ]
+        },
+        "priority": {
+          "enum": [
+            "must",
+            "want",
+            "normal",
+            "backup",
+            "exclude"
+          ]
+        },
+        "status": {
+          "enum": [
+            "planned",
+            "confirmed",
+            "completed",
+            "skipped",
+            "cancelled"
+          ]
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        },
+        "ai_summary": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        },
+        "origin_candidate_id": {
+          "$ref": "#/$defs/id",
+          "description": "Candidate identity from which this scheduled item was created."
+        }
+      }
+    },
+    "day": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "date",
+        "items"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "date": {
+          "type": "string",
+          "format": "date"
+        },
+        "title": {
+          "type": "string"
+        },
+        "start_place_id": {
+          "$ref": "#/$defs/id"
+        },
+        "end_place_id": {
+          "$ref": "#/$defs/id"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/item"
+          }
+        },
+        "notes": {
+          "type": "string"
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        }
+      }
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "priority"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "attraction",
+            "meal",
+            "accommodation",
+            "transport",
+            "rest",
+            "other"
+          ]
+        },
+        "place_id": {
+          "$ref": "#/$defs/id"
+        },
+        "priority": {
+          "enum": [
+            "must",
+            "want",
+            "normal",
+            "backup",
+            "exclude"
+          ]
+        },
+        "recommended_duration_minutes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "estimated_expense": {
+          "$ref": "#/$defs/expense"
+        },
+        "sources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/source"
+          }
+        },
+        "notes": {
+          "type": "string"
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "available",
+            "scheduled",
+            "excluded"
+          ],
+          "default": "available"
+        },
+        "scheduled_item_id": {
+          "$ref": "#/$defs/id",
+          "description": "Scheduled item linked to this candidate when state is scheduled."
+        }
+      }
+    },
+    "alternativeOption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "candidate_item_id"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "candidate_item_id": {
+          "$ref": "#/$defs/id"
+        },
+        "label": {
+          "type": "string"
+        },
+        "impact_summary": {
+          "type": "string"
+        }
+      }
+    },
+    "alternativeGroup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "options"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string"
+        },
+        "day_id": {
+          "$ref": "#/$defs/id"
+        },
+        "status": {
+          "enum": [
+            "open",
+            "decided",
+            "archived"
+          ]
+        },
+        "selected_option_id": {
+          "$ref": "#/$defs/id"
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/alternativeOption"
+          }
+        },
+        "decision_note": {
+          "type": "string"
+        },
+        "extensions": {
+          "$ref": "#/$defs/extensions"
+        }
+      }
+    }
+  },
+  "description": "TripSpec 1.1.0 architecture-freeze candidate."
+}

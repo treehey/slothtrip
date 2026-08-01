@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f6f8fc" />
+  <title>SlothTrip Studio Prototype</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <svg class="svg-defs" aria-hidden="true">
+    <symbol id="i-route" viewBox="0 0 24 24"><path d="M6 19c-2 0-3-1.4-3-3s1-3 3-3h12c1.7 0 3-1.3 3-3s-1.3-3-3-3h-1"/><circle cx="7" cy="7" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12m0 0 4-4m-4 4-4-4"/><path d="M5 18v2h14v-2"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 5-2 8 3 5-2v13l-5 2-8-3-5 2V6Z"/><path d="M8 4v13m8-10v13"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4m8-4v4M3 10h18"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M4 7a3 3 0 0 1 3-3h11v4H7a2 2 0 0 0 0 4h13v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z"/><path d="M17 14h3"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.2 4.1L17 9l-3.8 1.9L12 15l-1.2-4.1L7 9l3.8-1.9L12 3Z"/><path d="m19 14 .7 2.3L22 17l-2.3.7L19 20l-.7-2.3L16 17l2.3-.7L19 14Z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-car" viewBox="0 0 24 24"><path d="m5 11 2-5h10l2 5"/><rect x="3" y="11" width="18" height="7" rx="2"/><path d="M6 18v2m12-2v2M7 14h.01M17 14h.01"/></symbol>
+    <symbol id="i-food" viewBox="0 0 24 24"><path d="M7 3v8m-3-8v5a3 3 0 0 0 6 0V3M7 11v10M17 3c-2 2-2 6 0 8v10m0-10h3V3c-2 0-3 2-3 8Z"/></symbol>
+    <symbol id="i-hotel" viewBox="0 0 24 24"><path d="M4 20V9h16v11M4 14h16M7 9V5h5v4m4 0V6h2v3"/></symbol>
+    <symbol id="i-location" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-ellipsis" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-warning" viewBox="0 0 24 24"><path d="M12 4 3 20h18L12 4Z"/><path d="M12 9v5m0 3h.01"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <header class="topbar glass">
+      <div class="brand" role="button" data-view="import">
+        <div class="brand-mark"><svg><use href="#i-route"/></svg></div>
+        <div class="brand-copy"><strong>SlothTrip</strong><span>Studio</span></div>
+      </div>
+      <nav class="view-switch" aria-label="原型页面">
+        <button data-view="import">导入</button>
+        <button data-view="planner">编排</button>
+        <button data-view="diff">对比</button>
+      </nav>
+      <div class="top-actions">
+        <button class="icon-btn" title="导出"><svg><use href="#i-download"/></svg></button>
+        <button class="primary-btn" id="shareBtn">分享方案</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="view-import" class="view import-view">
+        <div class="import-hero">
+          <div class="eyebrow"><svg><use href="#i-spark"/></svg> 任意 AI · 一个标准文件</div>
+          <h1>把行程变成<br><span>可编辑的地图与时间线</span></h1>
+          <p>不内置 AI，不注册账号。把 ChatGPT、Claude 或 Gemini 生成的行程文件拖进来即可。</p>
+        </div>
+
+        <div class="import-grid">
+          <div class="upload-panel glass-card">
+            <button class="dropzone" id="dropzone">
+              <div class="upload-orb"><svg><use href="#i-upload"/></svg></div>
+              <strong>拖入 TripSpec 文件</strong>
+              <span>JSON · YAML · 本地处理</span>
+            </button>
+            <div class="quick-cards">
+              <button class="quick-card" id="demoBtn">
+                <div class="quick-icon lavender"><svg><use href="#i-map"/></svg></div>
+                <div><strong>试用清远示例</strong><span>3 天 2 夜 · 刺激与美食</span></div>
+                <svg class="chev"><use href="#i-chevron"/></svg>
+              </button>
+              <button class="quick-card" id="promptBtn">
+                <div class="quick-icon mint"><svg><use href="#i-spark"/></svg></div>
+                <div><strong>复制 AI 提示词</strong><span>让任意大模型生成规范文件</span></div>
+                <svg class="chev"><use href="#i-chevron"/></svg>
+              </button>
+            </div>
+            <div class="privacy-pill"><span class="status-dot"></span> 行程仅在浏览器本地处理</div>
+          </div>
+
+          <div class="preview-panel glass-card">
+            <div class="panel-head"><div><span class="mini-label">导入后预览</span><h2>一眼看懂整趟旅行</h2></div><div class="issue-bubbles"><span class="bubble amber">2</span><span class="bubble red">1</span></div></div>
+            <div class="mini-map">
+              <svg viewBox="0 0 640 300" preserveAspectRatio="none">
+                <defs><linearGradient id="water" x1="0" x2="1"><stop stop-color="#e8f3ff"/><stop offset="1" stop-color="#f1f7ee"/></linearGradient></defs>
+                <rect width="640" height="300" fill="url(#water)"/>
+                <path d="M0 228C95 200 147 235 220 205S350 125 420 145s101 72 220 24" fill="none" stroke="#d6e6f7" stroke-width="24"/>
+                <path d="M55 240C115 190 160 220 228 184s87-100 156-80 91 99 187 48" fill="none" stroke="#2f6fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M80 30v240M205 10v275M345 0v300M505 20v260M0 92h640M0 190h640" stroke="#ffffff" stroke-width="2" opacity=".7"/>
+              </svg>
+              <div class="map-pin p1">1</div><div class="map-pin p2">2</div><div class="map-pin p3">3</div><div class="map-pin p4">4</div>
+              <div class="map-chip hotel-chip"><svg><use href="#i-hotel"/></svg></div>
+            </div>
+            <div class="visual-timeline">
+              <div class="timeline-day"><strong>D1</strong><span>上午</span><div class="rail blue"><i></i><i></i></div><span>晚上</span></div>
+              <div class="timeline-day"><strong>D2</strong><span>上午</span><div class="rail mint"><i></i><i></i><i></i></div><span>晚上</span></div>
+              <div class="timeline-day"><strong>D3</strong><span>上午</span><div class="rail orange"><i></i><i></i></div><span>返程</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="view-planner" class="view planner-view">
+        <div class="planner-head">
+          <div><span class="mini-label">清远 3 天 2 夜</span><h1>第一天 · 漂流与城市夜游</h1></div>
+          <div class="day-tabs"><button class="active">D1</button><button>D2</button><button>D3</button></div>
+        </div>
+
+        <div class="planner-layout">
+          <aside class="candidate-panel glass-card">
+            <div class="panel-title"><div><span class="mini-label">候选地点</span><h2>还想去哪里？</h2></div><button class="icon-btn small"><svg><use href="#i-ellipsis"/></svg></button></div>
+            <div class="filter-pills"><button class="active">全部</button><button>景点</button><button>美食</button></div>
+            <div class="candidate-list" id="candidateList">
+              <article class="candidate-card" data-title="黄腾峡漂流" data-type="刺激体验" data-time="3 小时">
+                <div class="thumb scene-a"></div><div class="candidate-copy"><strong>黄腾峡漂流</strong><span>刺激体验 · 35 km</span></div><button class="add-btn">＋</button>
+              </article>
+              <article class="candidate-card" data-title="飞来湖公园" data-type="轻松休闲" data-time="1.5 小时">
+                <div class="thumb scene-b"></div><div class="candidate-copy"><strong>飞来湖公园</strong><span>轻松休闲 · 9 km</span></div><button class="add-btn">＋</button>
+              </article>
+              <article class="candidate-card" data-title="洲心夜市" data-type="本地美食" data-time="2 小时">
+                <div class="thumb scene-c"></div><div class="candidate-copy"><strong>洲心夜市</strong><span>本地美食 · 6 km</span></div><button class="add-btn">＋</button>
+              </article>
+            </div>
+            <button class="ghost-btn">查看全部候选</button>
+          </aside>
+
+          <section class="schedule-panel glass-card">
+            <div class="period-block morning">
+              <div class="period-label"><span>☀︎</span><strong>上午</strong></div>
+              <div class="schedule-lane">
+                <article class="event-card selected"><div class="event-time">09:00</div><div class="event-thumb scene-d"></div><div class="event-copy"><strong>古龙峡漂流</strong><span>建议 2.5 小时</span></div><span class="tag green">必去</span></article>
+                <div class="transport-line"><svg><use href="#i-car"/></svg><span>40 分钟 · 28 km</span></div>
+                <article class="event-card"><div class="event-time">12:10</div><div class="event-icon meal"><svg><use href="#i-food"/></svg></div><div class="event-copy"><strong>景区午餐</strong><span>约 1 小时</span></div><span class="tag amber">美食</span></article>
+              </div>
+            </div>
+            <div class="period-block afternoon">
+              <div class="period-label"><span>◒</span><strong>下午</strong></div>
+              <div class="schedule-lane" id="afternoonLane">
+                <article class="event-card"><div class="event-time">14:20</div><div class="event-thumb scene-e"></div><div class="event-copy"><strong>云天玻霸</strong><span>城市高空观景</span></div><span class="tag blue">想去</span></article>
+              </div>
+            </div>
+            <div class="period-block evening">
+              <div class="period-label"><span>☾</span><strong>晚上</strong></div>
+              <div class="schedule-lane">
+                <article class="event-card"><div class="event-time">17:30</div><div class="event-icon hotel"><svg><use href="#i-hotel"/></svg></div><div class="event-copy"><strong>入住市区酒店</strong><span>已付款</span></div><span class="tag purple">固定</span></article>
+                <article class="event-card"><div class="event-time">19:00</div><div class="event-thumb scene-c"></div><div class="event-copy"><strong>洲心夜市</strong><span>本地美食</span></div><span class="tag amber">想去</span></article>
+              </div>
+            </div>
+            <button class="add-activity" id="addActivity"><span>＋</span> 添加活动</button>
+          </section>
+
+          <aside class="map-panel glass-card">
+            <div class="panel-title"><div><span class="mini-label">当日路线</span><h2>65 km · 2h 10m</h2></div><button class="icon-btn small"><svg><use href="#i-map"/></svg></button></div>
+            <div class="large-map">
+              <svg viewBox="0 0 600 560" preserveAspectRatio="none">
+                <defs><linearGradient id="mapbg" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#edf6ff"/><stop offset="1" stop-color="#f4f8ef"/></linearGradient></defs>
+                <rect width="600" height="560" fill="url(#mapbg)"/>
+                <g stroke="#fff" stroke-width="4" opacity=".9"><path d="M0 90h600M0 190h600M0 310h600M0 430h600"/><path d="M120 0v560M260 0v560M390 0v560M520 0v560"/></g>
+                <path d="M90 445C140 390 108 315 190 280s92-105 174-85 68-95 148-105" fill="none" stroke="#2f6fff" stroke-width="8" stroke-linecap="round"/>
+                <path d="M190 280c30 12 50 28 74 58" fill="none" stroke="#8eaefc" stroke-width="6" stroke-dasharray="8 10" stroke-linecap="round"/>
+                <path d="M44 170c70 32 78-20 154 15s80 60 150 35 96-14 180 20" fill="none" stroke="#dbe8f1" stroke-width="28"/>
+              </svg>
+              <div class="map-pin lp1">1</div><div class="map-pin lp2">2</div><div class="map-pin lp3">3</div><div class="map-pin lp4">4</div>
+              <div class="map-float"><button>＋</button><button>−</button><button>⌖</button></div>
+            </div>
+            <div class="health-row">
+              <div class="metric-card"><span>预算</span><strong>¥1,380</strong><div class="progress"><i style="width:67%"></i></div></div>
+              <div class="metric-card score"><span>路线质量</span><strong>86</strong><small>顺畅</small></div>
+              <div class="metric-card warning"><span>待处理</span><strong>2</strong><small>地点确认</small></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="view-diff" class="view diff-view">
+        <div class="diff-head"><div><span class="mini-label">AI 二次导入</span><h1>发现 7 处变化</h1></div><div class="diff-filters"><button class="active">全部 7</button><button>移动 2</button><button>新增 2</button><button>删除 1</button></div></div>
+        <div class="diff-layout">
+          <div class="version-column glass-card">
+            <div class="version-title"><div><span class="mini-label">当前版本</span><h2>你的行程</h2></div><span class="version-pill">v2.4</span></div>
+            <div class="compact-timeline">
+              <article><time>09:00</time><div class="mini-thumb scene-d"></div><div><strong>古龙峡漂流</strong><span>保留</span></div></article>
+              <article><time>11:30</time><div class="mini-thumb scene-a"></div><div><strong>清远新银盏温泉</strong><span>保留</span></div></article>
+              <article><time>14:00</time><div class="mini-thumb scene-e"></div><div><strong>英西峰林</strong><span>保留</span></div></article>
+              <article><time>17:00</time><div class="mini-thumb scene-f"></div><div><strong>清远古城</strong><span>保留</span></div></article>
+              <article><time>19:15</time><div class="mini-thumb scene-c"></div><div><strong>洲心夜市</strong><span class="protected">受保护</span></div></article>
+            </div>
+          </div>
+
+          <div class="change-column">
+            <div class="change-card blue"><div class="change-icon">→</div><div><strong>调整顺序</strong><span>减少往返 35 分钟</span></div><b>2</b></div>
+            <div class="change-card green"><div class="change-icon">＋</div><div><strong>新增休息</strong><span>行程节奏更舒适</span></div><b>1</b></div>
+            <div class="change-card red"><div class="change-icon">−</div><div><strong>删除景点</strong><span>避免时间冲突</span></div><b>1</b></div>
+            <div class="change-card orange"><div class="change-icon">¥</div><div><strong>预算降低</strong><span>预计减少 ¥640</span></div><b>1</b></div>
+            <div class="change-card purple"><div class="change-icon">◷</div><div><strong>节省时间</strong><span>总时长减少 18 分钟</span></div><b>1</b></div>
+          </div>
+
+          <div class="version-column glass-card suggested">
+            <div class="version-title"><div><span class="mini-label">AI 建议版本</span><h2>优化后的行程</h2></div><span class="version-pill green">v2.5</span></div>
+            <div class="compact-timeline">
+              <article><time>09:00</time><div class="mini-thumb scene-d"></div><div><strong>古龙峡漂流</strong><span>保留</span></div></article>
+              <article class="added"><time>10:30</time><div class="mini-thumb scene-b"></div><div><strong>茶园小憩</strong><span>新增</span></div></article>
+              <article class="moved"><time>12:00</time><div class="mini-thumb scene-a"></div><div><strong>清远新银盏温泉</strong><span>已移动</span></div></article>
+              <article class="moved"><time>15:00</time><div class="mini-thumb scene-e"></div><div><strong>英西峰林</strong><span>已移动</span></div></article>
+              <article class="removed"><time>19:15</time><div class="mini-thumb scene-c"></div><div><strong>洲心夜市</strong><span>建议删除</span></div></article>
+            </div>
+          </div>
+        </div>
+        <div class="diff-actions glass"><button class="secondary-btn" id="rejectBtn">拒绝所选变更</button><button class="primary-btn large" id="acceptBtn"><svg><use href="#i-check"/></svg> 接受所选变更</button></div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast"><svg><use href="#i-check"/></svg><span>已完成</span></div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

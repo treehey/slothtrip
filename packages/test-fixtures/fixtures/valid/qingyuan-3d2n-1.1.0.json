@@ -1,0 +1,478 @@
+{
+  "schema_version": "1.1.0",
+  "document_id": "doc_qingyuan_202608",
+  "revision": 1,
+  "created_at": "2026-07-30T02:20:00+08:00",
+  "generator": {
+    "name": "External AI",
+    "note": "根据攻略与用户需求生成，待 TripSpec 校验。"
+  },
+  "trip": {
+    "id": "trip_qingyuan_3d2n",
+    "title": "清远 3 天 2 夜：刺激项目与美食",
+    "summary": "4 名成年朋友，以漂流、峡谷体验和本地美食为主。",
+    "start_date": "2026-08-15",
+    "end_date": "2026-08-17",
+    "timezone": "Asia/Shanghai",
+    "locale": "zh-CN",
+    "default_currency": "CNY",
+    "destination": {
+      "country_code": "CN",
+      "country": "中国",
+      "region": "广东省",
+      "city": "清远市",
+      "display_name": "广东清远"
+    },
+    "traveler_count": 4,
+    "pace": "balanced",
+    "budget_target": {
+      "amount": 1500,
+      "currency": "CNY",
+      "per": "person",
+      "certainty": "estimated"
+    }
+  },
+  "travelers": [
+    {
+      "id": "traveler_tree",
+      "display_name": "Tree",
+      "role": "planner"
+    },
+    {
+      "id": "traveler_a",
+      "display_name": "同行者 A",
+      "role": "participant"
+    },
+    {
+      "id": "traveler_b",
+      "display_name": "同行者 B",
+      "role": "participant"
+    },
+    {
+      "id": "traveler_c",
+      "display_name": "同行者 C",
+      "role": "viewer"
+    }
+  ],
+  "places": [
+    {
+      "id": "place_qingyuan_station",
+      "name": "清远站",
+      "category": "station",
+      "city": "清远市",
+      "country_code": "CN",
+      "geo": {
+        "latitude": 23.6816,
+        "longitude": 113.1056,
+        "crs": "WGS84",
+        "source": "provider",
+        "locked": false
+      },
+      "match_status": "auto_matched",
+      "match_confidence": 0.92,
+      "match_source": "provider"
+    },
+    {
+      "id": "place_gulongxia",
+      "name": "古龙峡",
+      "aliases": ["古龙峡漂流"],
+      "category": "activity",
+      "city": "清远市",
+      "country_code": "CN",
+      "match_status": "needs_confirmation",
+      "match_confidence": 0.68,
+      "indoor_outdoor": "outdoor",
+      "opening_hours_note": "以景区当日公告为准",
+      "sources": [
+        {
+          "id": "src_gulong_xhs_1",
+          "platform": "xiaohongshu",
+          "title": "清远漂流避坑与路线",
+          "url": "https://www.xiaohongshu.com/",
+          "summary": "建议提前准备换洗衣物，周末尽量早到。"
+        }
+      ],
+      "match_source": "ai"
+    },
+    {
+      "id": "place_gulong_restaurant",
+      "name": "古龙峡景区餐厅",
+      "category": "restaurant",
+      "city": "清远市",
+      "country_code": "CN",
+      "match_status": "needs_confirmation",
+      "match_confidence": 0.45,
+      "match_source": "ai"
+    },
+    {
+      "id": "place_hotel",
+      "name": "清远市区酒店",
+      "category": "hotel",
+      "city": "清远市",
+      "country_code": "CN",
+      "match_status": "needs_confirmation",
+      "match_confidence": 0.4,
+      "match_source": "ai"
+    },
+    {
+      "id": "place_night_market",
+      "name": "清远夜市",
+      "category": "restaurant",
+      "city": "清远市",
+      "country_code": "CN",
+      "match_status": "unmatched",
+      "match_source": "ai"
+    },
+    {
+      "id": "place_huangtengxia",
+      "name": "黄腾峡",
+      "aliases": ["黄腾峡漂流"],
+      "category": "activity",
+      "city": "清远市",
+      "country_code": "CN",
+      "match_status": "needs_confirmation",
+      "match_confidence": 0.61,
+      "indoor_outdoor": "outdoor",
+      "match_source": "ai"
+    },
+    {
+      "id": "place_feilai_lake",
+      "name": "飞来湖湿地公园",
+      "category": "attraction",
+      "city": "清远市",
+      "country_code": "CN",
+      "match_status": "auto_matched",
+      "match_confidence": 0.88,
+      "indoor_outdoor": "outdoor",
+      "match_source": "provider"
+    }
+  ],
+  "days": [
+    {
+      "id": "day_20260815",
+      "date": "2026-08-15",
+      "title": "抵达与古龙峡体验",
+      "start_place_id": "place_qingyuan_station",
+      "end_place_id": "place_hotel",
+      "items": [
+        {
+          "id": "item_arrive_station",
+          "type": "intercity_transport",
+          "title": "抵达清远站",
+          "place_id": "place_qingyuan_station",
+          "time": {
+            "precision": "exact",
+            "start": "08:30"
+          },
+          "protection": "confirmed",
+          "priority": "must",
+          "status": "confirmed"
+        },
+        {
+          "id": "item_gulongxia",
+          "type": "attraction",
+          "title": "古龙峡漂流",
+          "place_id": "place_gulongxia",
+          "time": {
+            "precision": "range",
+            "start": "09:30",
+            "end": "12:00",
+            "duration_minutes": 150,
+            "flexibility_minutes": 30
+          },
+          "transport_from_previous": {
+            "mode": "taxi",
+            "from_place_id": "place_qingyuan_station",
+            "to_place_id": "place_gulongxia",
+            "duration_minutes": 40,
+            "distance_km": 28,
+            "source": "ai",
+            "status": "needs_update",
+            "expense": {
+              "id": "exp_taxi_station_gulong",
+              "category": "local_transport",
+              "money": {
+                "amount": 120,
+                "currency": "CNY",
+                "per": "total",
+                "certainty": "estimated"
+              }
+            }
+          },
+          "expenses": [
+            {
+              "id": "exp_ticket_gulong",
+              "category": "ticket_activity",
+              "money": {
+                "amount": 108,
+                "currency": "CNY",
+                "per": "person",
+                "certainty": "estimated"
+              },
+              "description": "漂流门票"
+            }
+          ],
+          "booking": {
+            "required": true,
+            "status": "to_book",
+            "url": "https://example.com/gulongxia-booking",
+            "owner_traveler_id": "traveler_tree",
+            "note": "出发前确认开放情况。"
+          },
+          "protection": "prefer_keep",
+          "priority": "must",
+          "status": "planned",
+          "ai_summary": "第一天核心刺激项目。",
+          "notes": "准备换洗衣物、防水袋和拖鞋。",
+          "tags": ["刺激", "漂流", "户外"]
+        },
+        {
+          "id": "item_lunch_day1",
+          "type": "meal",
+          "title": "景区附近午餐",
+          "place_id": "place_gulong_restaurant",
+          "time": {
+            "precision": "approximate",
+            "approximate_start": "12:30",
+            "duration_minutes": 60
+          },
+          "expenses": [
+            {
+              "id": "exp_lunch_day1",
+              "category": "food",
+              "money": {
+                "amount": 60,
+                "currency": "CNY",
+                "per": "person",
+                "certainty": "estimated"
+              }
+            }
+          ],
+          "priority": "normal",
+          "status": "planned"
+        },
+        {
+          "id": "item_hotel_checkin",
+          "type": "accommodation",
+          "title": "入住清远市区酒店",
+          "place_id": "place_hotel",
+          "time": {
+            "precision": "approximate",
+            "approximate_start": "17:30"
+          },
+          "expenses": [
+            {
+              "id": "exp_hotel_2n",
+              "category": "accommodation",
+              "money": {
+                "amount": 960,
+                "currency": "CNY",
+                "per": "total",
+                "certainty": "confirmed"
+              },
+              "booking_status": "paid"
+            }
+          ],
+          "booking": {
+            "required": true,
+            "status": "booked",
+            "owner_traveler_id": "traveler_a",
+            "reference_code": "HOTEL-EXAMPLE-001"
+          },
+          "protection": "paid",
+          "priority": "must",
+          "status": "confirmed"
+        },
+        {
+          "id": "item_night_market",
+          "type": "meal",
+          "title": "夜市与本地美食",
+          "place_id": "place_night_market",
+          "time": {
+            "precision": "period",
+            "period": "evening",
+            "duration_minutes": 120
+          },
+          "expenses": [
+            {
+              "id": "exp_night_market",
+              "category": "food",
+              "money": {
+                "amount": 100,
+                "currency": "CNY",
+                "per": "person",
+                "certainty": "estimated"
+              }
+            }
+          ],
+          "priority": "want",
+          "status": "planned"
+        }
+      ]
+    },
+    {
+      "id": "day_20260816",
+      "date": "2026-08-16",
+      "title": "刺激项目二选一与市区休闲",
+      "start_place_id": "place_hotel",
+      "end_place_id": "place_hotel",
+      "items": [
+        {
+          "id": "item_free_morning",
+          "type": "free_time",
+          "title": "早餐与自由安排",
+          "time": {
+            "precision": "period",
+            "period": "morning",
+            "duration_minutes": 90
+          },
+          "priority": "normal",
+          "status": "planned"
+        },
+        {
+          "id": "item_feilai_lake",
+          "type": "attraction",
+          "title": "飞来湖湿地公园",
+          "place_id": "place_feilai_lake",
+          "time": {
+            "precision": "period",
+            "period": "afternoon",
+            "duration_minutes": 120
+          },
+          "expenses": [
+            {
+              "id": "exp_feilai",
+              "category": "ticket_activity",
+              "money": {
+                "amount": 0,
+                "currency": "CNY",
+                "per": "person",
+                "certainty": "confirmed"
+              }
+            }
+          ],
+          "priority": "backup",
+          "status": "planned",
+          "origin_candidate_id": "candidate_feilai_lake"
+        }
+      ]
+    },
+    {
+      "id": "day_20260817",
+      "date": "2026-08-17",
+      "title": "返程日",
+      "start_place_id": "place_hotel",
+      "end_place_id": "place_qingyuan_station",
+      "items": [
+        {
+          "id": "item_checkout",
+          "type": "accommodation",
+          "title": "退房",
+          "place_id": "place_hotel",
+          "time": {
+            "precision": "approximate",
+            "approximate_start": "09:00"
+          },
+          "protection": "confirmed",
+          "priority": "must",
+          "status": "confirmed"
+        },
+        {
+          "id": "item_depart_station",
+          "type": "intercity_transport",
+          "title": "前往清远站返程",
+          "place_id": "place_qingyuan_station",
+          "time": {
+            "precision": "exact",
+            "start": "13:30"
+          },
+          "protection": "confirmed",
+          "priority": "must",
+          "status": "confirmed"
+        }
+      ]
+    }
+  ],
+  "candidate_items": [
+    {
+      "id": "candidate_huangtengxia",
+      "title": "黄腾峡漂流",
+      "type": "attraction",
+      "place_id": "place_huangtengxia",
+      "priority": "want",
+      "recommended_duration_minutes": 180,
+      "estimated_expense": {
+        "id": "exp_candidate_huangtengxia",
+        "category": "ticket_activity",
+        "money": {
+          "amount": 168,
+          "currency": "CNY",
+          "per": "person",
+          "certainty": "estimated"
+        }
+      },
+      "notes": "与古龙峡形成二选一或替代方案。",
+      "tags": ["刺激", "漂流", "户外"],
+      "state": "available"
+    },
+    {
+      "id": "candidate_feilai_lake",
+      "title": "飞来湖湿地公园",
+      "type": "attraction",
+      "place_id": "place_feilai_lake",
+      "priority": "backup",
+      "recommended_duration_minutes": 120,
+      "estimated_expense": {
+        "id": "exp_candidate_feilai",
+        "category": "ticket_activity",
+        "money": {
+          "amount": 0,
+          "currency": "CNY",
+          "per": "person",
+          "certainty": "confirmed"
+        }
+      },
+      "notes": "轻松休闲方案。",
+      "tags": ["休闲", "户外"],
+      "state": "scheduled",
+      "scheduled_item_id": "item_feilai_lake"
+    }
+  ],
+  "alternative_groups": [
+    {
+      "id": "altgroup_day2_main_activity",
+      "title": "第二天主活动二选一",
+      "day_id": "day_20260816",
+      "status": "open",
+      "options": [
+        {
+          "id": "altoption_huangtengxia",
+          "candidate_item_id": "candidate_huangtengxia",
+          "label": "黄腾峡",
+          "impact_summary": "更刺激，但预计预算更高、交通更远。"
+        },
+        {
+          "id": "altoption_feilai_lake",
+          "candidate_item_id": "candidate_feilai_lake",
+          "label": "飞来湖",
+          "impact_summary": "更轻松、预算低，适合恢复体力。"
+        }
+      ],
+      "decision_note": "由同行者讨论后确定。"
+    }
+  ],
+  "trip_expenses": [
+    {
+      "id": "exp_intercity_roundtrip",
+      "category": "intercity_transport",
+      "money": {
+        "amount": 220,
+        "currency": "CNY",
+        "per": "person",
+        "certainty": "estimated"
+      },
+      "description": "往返高铁预算"
+    }
+  ],
+  "extensions": {}
+}

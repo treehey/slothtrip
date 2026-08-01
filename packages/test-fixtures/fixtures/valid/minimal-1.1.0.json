@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.1.0",
+  "document_id": "doc_minimal_110",
+  "trip": {
+    "id": "trip_minimal",
+    "title": "Minimal Trip",
+    "start_date": "2026-08-15",
+    "end_date": "2026-08-15",
+    "default_currency": "CNY"
+  },
+  "places": [],
+  "days": [
+    {
+      "id": "day_minimal",
+      "date": "2026-08-15",
+      "items": []
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@slothtrip/importer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@slothtrip/schema": "workspace:*",
+    "yaml": "^2.8.2"
+  }
+}

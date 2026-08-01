@@ -1,0 +1,12 @@
+{
+  "schema_version": "9.0.0",
+  "trip": {
+    "id": "trip_unsupported",
+    "title": "Unsupported version",
+    "start_date": "2026-08-15",
+    "end_date": "2026-08-15",
+    "default_currency": "CNY"
+  },
+  "places": [],
+  "days": []
+}

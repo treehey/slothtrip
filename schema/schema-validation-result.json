@@ -1,0 +1,18 @@
+{
+  "status": "PASS",
+  "validated_at": "2026-08-01",
+  "schema_version": "1.1.0",
+  "validator": {
+    "name": "Ajv CLI",
+    "major_version": 5,
+    "draft": "2020-12",
+    "strict": true,
+    "formats_plugin": "ajv-formats"
+  },
+  "schema": "schema/tripspec.schema.v1.1.0.json",
+  "instance": "examples/qingyuan-3d2n.v1.1.0.sample.json",
+  "valid": true,
+  "strict_warnings": [],
+  "errors": [],
+  "command": "npx --yes --package=ajv-cli@5 --package=ajv-formats ajv validate --spec=draft2020 --strict=true -c ajv-formats -s schema/tripspec.schema.v1.1.0.json -d examples/qingyuan-3d2n.v1.1.0.sample.json"
+}

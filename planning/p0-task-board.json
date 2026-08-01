@@ -1,0 +1,499 @@
+{
+  "project": "SlothTrip",
+  "plan_version": "0.1",
+  "schema_version": "1.1.0",
+  "status": "m0_awaiting_remote_ci",
+  "next_gate": "GitHub Actions CI passes and the M0 milestone review is PASS.",
+  "start_milestone": "M0",
+  "milestones": [
+    {
+      "id": "M0",
+      "title": "仓库与契约",
+      "goal": "建立可持续开发的 monorepo、Schema、提示词、fixtures 与 CI。",
+      "depends_on": [],
+      "tasks": [
+        {
+          "id": "T0.1",
+          "title": "仓库初始化",
+          "depends_on": [],
+          "tests": [
+            "pnpm install",
+            "pnpm typecheck",
+            "pnpm test",
+            "pnpm build"
+          ]
+        },
+        {
+          "id": "T0.2",
+          "title": "质量工具链",
+          "depends_on": [
+            "T0.1"
+          ],
+          "tests": [
+            "pnpm lint",
+            "pnpm format:check",
+            "pnpm check"
+          ]
+        },
+        {
+          "id": "T0.3",
+          "title": "Schema 1.1.0 包",
+          "depends_on": [
+            "T0.1"
+          ],
+          "tests": [
+            "schema valid sample",
+            "invalid schema fixtures",
+            "extensions round-trip"
+          ]
+        },
+        {
+          "id": "T0.4",
+          "title": "官方提示词包",
+          "depends_on": [
+            "T0.1",
+            "T0.3"
+          ],
+          "tests": [
+            "schema version consistency",
+            "required output rules"
+          ]
+        },
+        {
+          "id": "T0.5",
+          "title": "测试 Fixtures",
+          "depends_on": [
+            "T0.3"
+          ],
+          "tests": [
+            "fixture inventory",
+            "schema classification"
+          ]
+        },
+        {
+          "id": "T0.6",
+          "title": "CI",
+          "depends_on": [
+            "T0.2",
+            "T0.3",
+            "T0.4",
+            "T0.5"
+          ],
+          "tests": [
+            "GitHub Actions green"
+          ]
+        }
+      ],
+      "exit_criteria": [
+        "pnpm check succeeds",
+        "pnpm build succeeds",
+        "Schema/sample validation passes",
+        "CI green"
+      ]
+    },
+    {
+      "id": "M1",
+      "title": "导入流水线",
+      "goal": "文件安全进入隔离 ImportPreview。",
+      "depends_on": [
+        "M0"
+      ],
+      "tasks": [
+        {
+          "id": "T1.1",
+          "title": "文件读取与格式识别",
+          "depends_on": [
+            "M0"
+          ]
+        },
+        {
+          "id": "T1.2",
+          "title": "安全限制",
+          "depends_on": [
+            "T1.1"
+          ]
+        },
+        {
+          "id": "T1.3",
+          "title": "Schema 错误映射",
+          "depends_on": [
+            "T1.1",
+            "T0.3"
+          ]
+        },
+        {
+          "id": "T1.4",
+          "title": "1.0→1.1 迁移",
+          "depends_on": [
+            "T1.3"
+          ]
+        },
+        {
+          "id": "T1.5",
+          "title": "容错标准化",
+          "depends_on": [
+            "T1.4"
+          ]
+        },
+        {
+          "id": "T1.6",
+          "title": "业务语义校验",
+          "depends_on": [
+            "T1.5"
+          ]
+        },
+        {
+          "id": "T1.7",
+          "title": "ImportPreview 聚合",
+          "depends_on": [
+            "T1.2",
+            "T1.3",
+            "T1.5",
+            "T1.6"
+          ]
+        },
+        {
+          "id": "T1.8",
+          "title": "修复提示词生成",
+          "depends_on": [
+            "T1.7",
+            "T0.4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M2",
+      "title": "工作区领域核心",
+      "goal": "可编辑、可撤销、可无损导出。",
+      "depends_on": [
+        "M1"
+      ],
+      "tasks": [
+        {
+          "id": "T2.1",
+          "title": "DTO 与 Domain Mapper",
+          "depends_on": [
+            "M1"
+          ]
+        },
+        {
+          "id": "T2.2",
+          "title": "领域不变量",
+          "depends_on": [
+            "T2.1"
+          ]
+        },
+        {
+          "id": "T2.3",
+          "title": "Selectors",
+          "depends_on": [
+            "T2.1",
+            "T2.2"
+          ]
+        },
+        {
+          "id": "T2.4",
+          "title": "领域命令",
+          "depends_on": [
+            "T2.2"
+          ]
+        },
+        {
+          "id": "T2.5",
+          "title": "Undo/Redo",
+          "depends_on": [
+            "T2.4"
+          ]
+        },
+        {
+          "id": "T2.6",
+          "title": "交通段 stale",
+          "depends_on": [
+            "T2.3",
+            "T2.4"
+          ]
+        },
+        {
+          "id": "T2.7",
+          "title": "候选关系",
+          "depends_on": [
+            "T2.4"
+          ]
+        },
+        {
+          "id": "T2.8",
+          "title": "Export 与 Round-trip",
+          "depends_on": [
+            "T2.1",
+            "T2.2",
+            "T2.3"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M3",
+      "title": "本地持久化",
+      "goal": "自动保存、快照和原子导入。",
+      "depends_on": [
+        "M2"
+      ],
+      "tasks": [
+        {
+          "id": "T3.1",
+          "title": "Dexie 数据库",
+          "depends_on": [
+            "M2"
+          ]
+        },
+        {
+          "id": "T3.2",
+          "title": "Repository 接口",
+          "depends_on": [
+            "T3.1"
+          ]
+        },
+        {
+          "id": "T3.3",
+          "title": "导入原子提交",
+          "depends_on": [
+            "T3.2",
+            "M1"
+          ]
+        },
+        {
+          "id": "T3.4",
+          "title": "Autosave",
+          "depends_on": [
+            "T3.2"
+          ]
+        },
+        {
+          "id": "T3.5",
+          "title": "恢复与清理",
+          "depends_on": [
+            "T3.2",
+            "T3.4"
+          ]
+        },
+        {
+          "id": "T3.6",
+          "title": "存储失败降级",
+          "depends_on": [
+            "T3.4",
+            "T3.5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M4",
+      "title": "Studio 与编排模式",
+      "goal": "无地图完成导入—编辑—导出。",
+      "depends_on": [
+        "M3"
+      ],
+      "tasks": [
+        {
+          "id": "T4.1",
+          "title": "App Shell",
+          "depends_on": [
+            "M3"
+          ]
+        },
+        {
+          "id": "T4.2",
+          "title": "示例与提示词 UI",
+          "depends_on": [
+            "T4.1",
+            "T0.4"
+          ]
+        },
+        {
+          "id": "T4.3",
+          "title": "导入预览 UI",
+          "depends_on": [
+            "T4.1",
+            "M1",
+            "T3.3"
+          ]
+        },
+        {
+          "id": "T4.4",
+          "title": "问题中心",
+          "depends_on": [
+            "T4.3"
+          ]
+        },
+        {
+          "id": "T4.5",
+          "title": "Plan Mode",
+          "depends_on": [
+            "T4.1",
+            "M2"
+          ]
+        },
+        {
+          "id": "T4.6",
+          "title": "拖拽与替代操作",
+          "depends_on": [
+            "T4.5"
+          ]
+        },
+        {
+          "id": "T4.7",
+          "title": "Undo/Redo UI",
+          "depends_on": [
+            "T4.5",
+            "T2.5"
+          ]
+        },
+        {
+          "id": "T4.8",
+          "title": "导出 UI",
+          "depends_on": [
+            "T4.5",
+            "T2.8"
+          ]
+        },
+        {
+          "id": "T4.9",
+          "title": "响应式 P0",
+          "depends_on": [
+            "T4.2",
+            "T4.3",
+            "T4.4",
+            "T4.5",
+            "T4.8"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M5",
+      "title": "静态地图模式",
+      "goal": "无 Key 地图可视化和故障降级。",
+      "depends_on": [
+        "M4"
+      ],
+      "tasks": [
+        {
+          "id": "T5.1",
+          "title": "Provider Contracts",
+          "depends_on": [
+            "M2"
+          ]
+        },
+        {
+          "id": "T5.2",
+          "title": "Fake Provider",
+          "depends_on": [
+            "T5.1"
+          ]
+        },
+        {
+          "id": "T5.3",
+          "title": "Static Map Surface",
+          "depends_on": [
+            "T5.1",
+            "M4"
+          ]
+        },
+        {
+          "id": "T5.4",
+          "title": "Coordinate Surface",
+          "depends_on": [
+            "T5.1",
+            "M4"
+          ]
+        },
+        {
+          "id": "T5.5",
+          "title": "Map Mode",
+          "depends_on": [
+            "T5.2",
+            "T5.3",
+            "T5.4"
+          ]
+        },
+        {
+          "id": "T5.6",
+          "title": "静态路线 stale",
+          "depends_on": [
+            "T5.5",
+            "T2.6"
+          ]
+        },
+        {
+          "id": "T5.7",
+          "title": "Provider 故障测试",
+          "depends_on": [
+            "T5.5",
+            "T5.6"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "M6",
+      "title": "实时 Provider Spike",
+      "goal": "验证实时中国地图 Provider 是否可安全接入。",
+      "depends_on": [
+        "M5"
+      ],
+      "optional_for_first_wave": true,
+      "merge_gate": "Only merge when all provider, privacy, CRS, failure and licensing gates pass."
+    },
+    {
+      "id": "M7",
+      "title": "P0 加固与发布",
+      "goal": "跨浏览器、性能、无障碍和 GitHub 发布。",
+      "depends_on": [
+        "M5"
+      ],
+      "tasks": [
+        {
+          "id": "T7.1",
+          "title": "完整 E2E",
+          "depends_on": [
+            "M5"
+          ]
+        },
+        {
+          "id": "T7.2",
+          "title": "性能",
+          "depends_on": [
+            "M5"
+          ]
+        },
+        {
+          "id": "T7.3",
+          "title": "无障碍",
+          "depends_on": [
+            "M4",
+            "M5"
+          ]
+        },
+        {
+          "id": "T7.4",
+          "title": "隐私与安全",
+          "depends_on": [
+            "M4",
+            "M5"
+          ]
+        },
+        {
+          "id": "T7.5",
+          "title": "GitHub 发布",
+          "depends_on": [
+            "T7.1",
+            "T7.2",
+            "T7.3",
+            "T7.4"
+          ]
+        }
+      ]
+    }
+  ]
+}

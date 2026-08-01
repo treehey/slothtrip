@@ -1,0 +1,46 @@
+{
+  "schema_version": "1.0.0",
+  "document_id": "doc_minimal_100",
+  "trip": {
+    "id": "trip_migration",
+    "title": "Migration fixture",
+    "start_date": "2026-08-15",
+    "end_date": "2026-08-15",
+    "default_currency": "CNY"
+  },
+  "places": [
+    {
+      "id": "place_start",
+      "name": "Start place",
+      "geo": {
+        "latitude": 23.0,
+        "longitude": 113.0
+      }
+    }
+  ],
+  "days": [
+    {
+      "id": "day_1",
+      "date": "2026-08-15",
+      "items": [
+        {
+          "id": "item_start",
+          "type": "other",
+          "title": "Start",
+          "place_id": "place_start",
+          "time": {
+            "precision": "exact",
+            "start": "09:00"
+          }
+        }
+      ]
+    }
+  ],
+  "candidate_items": [
+    {
+      "id": "candidate_optional",
+      "title": "Optional place",
+      "priority": "want"
+    }
+  ]
+}

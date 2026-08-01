@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Vite requires esbuild's platform binary; no other dependency build scripts are trusted by default.
+onlyBuiltDependencies:
+  - esbuild

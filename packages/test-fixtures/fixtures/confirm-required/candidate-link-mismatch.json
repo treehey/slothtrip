@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.1.0",
+  "trip": {
+    "id": "trip_candidate_mismatch",
+    "title": "Candidate mismatch",
+    "start_date": "2026-08-15",
+    "end_date": "2026-08-15",
+    "default_currency": "CNY"
+  },
+  "places": [],
+  "days": [
+    {
+      "id": "day_1",
+      "date": "2026-08-15",
+      "items": []
+    }
+  ],
+  "candidate_items": [
+    {
+      "id": "candidate_1",
+      "title": "Linked candidate",
+      "priority": "want",
+      "state": "scheduled",
+      "scheduled_item_id": "item_missing"
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+{
+  "name": "SlothTrip",
+  "version": "0.1",
+  "created_at": "2026-08-01",
+  "organized_at": "2026-08-01",
+  "status": "m0_awaiting_remote_ci",
+  "start_milestone": "M0",
+  "next_gate": "GitHub Actions CI passes and codex/milestone-review.md records M0 as PASS.",
+  "first_prompt": "codex/00-bootstrap-m0.md",
+  "schema_version": "1.1.0",
+  "canonical_sources": {
+    "product": "docs/slothtrip-prd-v0.2-architecture-ready.md",
+    "architecture": "docs/slothtrip-system-architecture-v0.1.md",
+    "implementation": "planning/slothtrip-p0-devplan-v0.1.md",
+    "file_contract": "schema/tripspec.schema.v1.1.0.json",
+    "technology": "docs/slothtrip-technical-research-selection-v0.1.md"
+  },
+  "supporting_assets": [
+    "codex/",
+    "examples/",
+    "planning/p0-task-board.json",
+    "prototype/",
+    "schema/schema-validation-result.json"
+  ],
+  "archive": "docs/archive/",
+  "archive_is_normative": false
+}

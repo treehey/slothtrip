@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.1.0",
+  "trip": {
+    "id": "trip_duplicate_id",
+    "title": "Duplicate IDs",
+    "start_date": "2026-08-15",
+    "end_date": "2026-08-15",
+    "default_currency": "CNY"
+  },
+  "places": [
+    { "id": "duplicate", "name": "Place one" },
+    { "id": "duplicate", "name": "Place two" }
+  ],
+  "days": [
+    {
+      "id": "day_1",
+      "date": "2026-08-15",
+      "items": []
+    }
+  ]
+}

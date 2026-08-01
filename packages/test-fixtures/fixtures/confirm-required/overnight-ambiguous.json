@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.1.0",
+  "trip": {
+    "id": "trip_overnight_ambiguous",
+    "title": "Overnight ambiguity",
+    "start_date": "2026-08-15",
+    "end_date": "2026-08-15",
+    "default_currency": "CNY"
+  },
+  "places": [],
+  "days": [
+    {
+      "id": "day_1",
+      "date": "2026-08-15",
+      "items": [
+        {
+          "id": "item_night",
+          "type": "other",
+          "title": "Late activity",
+          "time": {
+            "precision": "range",
+            "start": "22:00",
+            "end": "01:00",
+            "end_day_offset": 0
+          }
+        }
+      ]
+    }
+  ]
+}
