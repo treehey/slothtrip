@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-产品需求、技术选型、系统架构、Schema 1.1.0 和 P0 开发计划已经完成并整理为单一入口。M0 已完成仓库与契约，M1 已完成安全导入流水线，M2 已完成纯领域工作区核心。
+PRD v0.3、技术选型、系统架构、Schema 1.1.0 和 P0 开发计划 v0.2 已整理为单一入口。M0 已完成仓库与契约，M1 已完成安全导入流水线，M2 已完成纯领域工作区核心。
 
 > M2 里程碑审查已通过，可以开始 M3 本地持久化；M3 尚未开始。
 
@@ -21,13 +21,13 @@
 
 先按以下顺序阅读：
 
-1. `docs/slothtrip-prd-v0.2-architecture-ready.md`
+1. `docs/slothtrip-prd-v0.3-visual-planning.md`
 2. `docs/slothtrip-system-architecture-v0.1.md`
-3. `planning/slothtrip-p0-devplan-v0.1.md`
+3. `planning/slothtrip-p0-devplan-v0.2.md`
 4. `schema/tripspec.schema.v1.1.0.json`
 5. `docs/slothtrip-technical-research-selection-v0.1.md`
 
-权威性按问题类型划分：PRD 决定产品范围；Schema JSON 决定标准文件结构；架构决定领域语义和模块边界；开发计划决定实施顺序与退出标准；技术报告决定技术选型。详细规则见 `docs/README.md`。
+权威性按问题类型划分：PRD v0.3 决定产品定位、优先级和 M4 之后的体验；Schema JSON 决定标准文件结构；架构 v0.1 决定领域语义和模块边界；开发计划 v0.2 保留 M0–M3 并修订 M4–M7；技术报告决定技术选型。详细规则见 `docs/README.md`。
 
 `docs/archive/` 只用于追溯，永远不覆盖上述规范源。
 

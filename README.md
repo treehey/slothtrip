@@ -1,14 +1,16 @@
 # SlothTrip
 
-SlothTrip Studio 是一个本地优先的可视化行程编排 Web 应用：用户导入标准 TripSpec 文件，在地图与日程视图中检查、调整并无损导出行程。
+SlothTrip Studio 是一个地图与日程双向联动的可视化行程编排 Web 应用：用户可以打开示例、导入文件或粘贴结构化行程，在地图与时间线中看清、调整并无损导出计划。
 
-产品品牌为 **SlothTrip**，开放行程数据格式继续称为 **TripSpec**。两者分层，避免产品名称与可移植文件契约混在一起。
+产品品牌为 **SlothTrip**，**TripSpec** 是底层开放文件契约。示例、手动编排和 TripSpec 导入都可以进入工作区；外部 AI 是可选的高效输入来源，不是使用产品的前提。
 
 ## 当前状态
 
 **M2（工作区领域核心）已完成并通过本地质量门禁。** 纯领域 Workspace、双向 DTO Mapper、不变量、十条编辑命令、Undo/Redo、交通失效、候选关系、导出门禁和往返验证均已就绪；可以开始 M3 本地持久化，但 M3 尚未开始。
 
 开工入口见 [START-HERE.md](START-HERE.md)，文档地图与权威边界见 [docs/README.md](docs/README.md)。
+
+当前产品规范是 [PRD v0.3 — Visual Planning](docs/slothtrip-prd-v0.3-visual-planning.md)；它保留现有架构与 M0–M3，并修订 M4 之后的体验优先级。
 
 ## 目录
 
