@@ -2,9 +2,9 @@
   "project": "SlothTrip",
   "plan_version": "0.1",
   "schema_version": "1.1.0",
-  "status": "m1_complete",
-  "next_gate": "Complete M2 and record its milestone review as PASS before starting M3.",
-  "start_milestone": "M2",
+  "status": "m2_complete",
+  "next_gate": "Complete M3 and record its milestone review as PASS before starting M4.",
+  "start_milestone": "M3",
   "milestones": [
     {
       "id": "M0",
@@ -237,6 +237,13 @@
             "T2.3"
           ]
         }
+      ],
+      "exit_criteria": [
+        "pnpm check succeeds",
+        "pnpm build succeeds",
+        "workspace mapping, invariants, commands, history, selectors, and export tests pass",
+        "M1 fixture classifications and M1-to-M2-to-M1 round-trip pass",
+        "M2 milestone review passes"
       ]
     },
     {

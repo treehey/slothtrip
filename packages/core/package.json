@@ -11,6 +11,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@slothtrip/schema": "workspace:*"
+    "@slothtrip/schema": "workspace:*",
+    "immer": "11.1.3"
   }
 }

@@ -1,0 +1,63 @@
+# P0 持续执行记录
+
+> 目标：在不越过架构与安全边界的前提下，尽可能完成 SlothTrip P0；每个里程碑都经过实现、验证、审查和独立 Git commit。
+>
+> 执行分支：`codex/complete-p0`
+>
+> 最后更新：2026-08-12
+
+## 权威来源
+
+1. `docs/slothtrip-prd-v0.2-architecture-ready.md`
+2. `schema/tripspec.schema.v1.1.0.json`
+3. `docs/slothtrip-system-architecture-v0.1.md`
+4. `planning/slothtrip-p0-devplan-v0.1.md`
+5. 当前里程碑对应的 `codex/0x-*.md`
+
+## 阶段状态
+
+| 阶段                   | 状态         | 验证与提交                                 |
+| ---------------------- | ------------ | ------------------------------------------ |
+| M0 仓库与契约          | 已完成       | `53f564b`、`c28d53a`                       |
+| M1 导入流水线          | 已完成       | `ba9e57d`                                  |
+| M2 工作区领域核心      | 已完成       | 96 项测试与双轴独立复核通过，待本阶段提交  |
+| M3 本地持久化          | 未开始       | 依赖 M2 PASS                               |
+| M4 Studio / Plan Mode  | 未开始       | 依赖 M3 PASS                               |
+| M5 静态地图模式        | 未开始       | 依赖 M4 PASS                               |
+| M6 实时 Provider Spike | 暂不进入首轮 | 外部 Key、服务条款与域名授权就绪后单独决策 |
+| M7 P0 加固与发布       | 未开始       | 依赖 M5 PASS；远程发布动作集中到最后       |
+
+## 当前阶段：M2 最终闭环
+
+- [x] `Money` DTO 与权威 JSON Schema 完全一致。
+- [x] Schema 包导出稳定 ID、枚举和 date-time 运行时 guards，Core 不再复制规则。
+- [x] Candidate ↔ Item 类型显式双向映射。
+- [x] 新 Item/Candidate ID 在产生 patches 前执行全局稳定 ID 冲突检查。
+- [x] `calculatedAt` 与 Ajv `date-time` 使用同一校验语义。
+- [x] 新增正反例回归测试，运行 `pnpm check`、`pnpm build`、`git diff --check`。
+- [x] 更新 M2 里程碑审查和机器任务板，完成双轴独立复核。
+
+## 执行约定
+
+- 每次只实现依赖链上的当前里程碑，不提前引入 P1 或业务后端。
+- 每个阶段先运行相关测试，再运行全仓库门禁；失败不得记录为 PASS。
+- 每个独立阶段只提交其范围内的代码、测试和文档。
+- 本地可完成的技术决策自行记录；账号、密钥、服务条款、远程发布等外部事项集中到最终汇报。
+
+## 决策记录
+
+### D-001：M6 不阻塞首个 P0
+
+实时中国地图 Provider 需要 Key、域名白名单、服务条款和隐私审查。按照开发计划，首个 P0 以 Static Provider 与手动地点确认发布；M6 保持隔离，只有门禁齐备后才进入合并评审。
+
+### D-002：工作区变更从 M1 基线迁入专用分支
+
+M2 变更原本位于 `main` 的未提交工作区。为保持主分支可恢复并满足分阶段提交要求，后续工作在 `codex/complete-p0` 上完成。
+
+### D-003：Candidate 与 Item 类型采用有损但可导出的显式映射
+
+两个 Schema 枚举并不对称：Candidate 只有通用 `transport`，Item 区分 `intercity_transport` / `local_transport`，而 `free_time` / `note` 没有 Candidate 对应项。P0 采用以下确定性规则：Candidate `transport` 排期为 `local_transport`；两种 Item transport 退回为 Candidate `transport`；`free_time` / `note` 退回为 `other`。原始 Candidate 与 `origin_candidate_id` 关系仍保留，因此从 Candidate 排期后再退回不会丢失其原类型。
+
+### D-004：显式交通端点是可保留的文件事实
+
+Schema 允许 `transport_from_previous` 显式声明与相邻项目地点不同的 `from_place_id` / `to_place_id`。导入与无修改导出必须保留这些合法端点；领域不变量只校验交通段目标和地点引用。排序、跨日移动、候选加入或退回等结构编辑发生后，命令层才重建受影响的派生端点并标记路线需要更新。

@@ -12,7 +12,7 @@ import type {
 import { escapeJsonPointerSegment, isJsonCompatible } from "@slothtrip/schema";
 import { createTripIssue } from "./issues.js";
 import type { IssueStage, TripIssue } from "./issues.js";
-import { mapToWorkspaceDocument, type CandidatePreparationResult } from "./workspace.js";
+import { toWorkspaceDocument, type CandidatePreparationResult } from "./workspace.js";
 
 interface EntityLocation {
   kind: string;
@@ -21,9 +21,11 @@ interface EntityLocation {
 
 export function prepareWorkspaceCandidate(document: TripSpecDocument): CandidatePreparationResult {
   const issues = validateTripSpecSemantics(document);
-  return issues.some((issue) => issue.code === "DUPLICATE_STABLE_ID")
-    ? { issues }
-    : { candidate: mapToWorkspaceDocument(document), issues };
+  if (issues.some((issue) => issue.code === "DUPLICATE_STABLE_ID")) return { issues };
+  const mapped = toWorkspaceDocument(document);
+  return mapped.candidate === undefined
+    ? { issues: [...issues, ...mapped.issues] }
+    : { candidate: mapped.candidate, issues };
 }
 
 export function validateTripSpecSemantics(document: TripSpecDocument): TripIssue[] {
@@ -38,6 +40,7 @@ export function validateTripSpecSemantics(document: TripSpecDocument): TripIssue
   const travelerIds = new Set((document.travelers ?? []).map((traveler) => traveler.id));
   const alternativeGroups = document.alternative_groups ?? [];
 
+  registerId(document.document_id, "document", "/document_id");
   registerId(document.trip.id, "trip", "/trip/id");
   document.travelers?.forEach((traveler, index) =>
     registerId(traveler.id, "traveler", `/travelers/${index}/id`)

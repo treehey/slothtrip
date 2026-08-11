@@ -2,16 +2,16 @@
 
 ## 当前状态
 
-产品需求、技术选型、系统架构、Schema 1.1.0 和 P0 开发计划已经完成并整理为单一入口。M0 已完成仓库与契约，M1 已完成从不可信 JSON/YAML 到隔离 `ImportPreview` 的安全导入流水线。
+产品需求、技术选型、系统架构、Schema 1.1.0 和 P0 开发计划已经完成并整理为单一入口。M0 已完成仓库与契约，M1 已完成安全导入流水线，M2 已完成纯领域工作区核心。
 
-> M1 里程碑审查已通过，可以开始 M2 工作区领域核心；M1 尚未实现正式导入提交。
+> M2 里程碑审查已通过，可以开始 M3 本地持久化；M3 尚未开始。
 
 ## 使用方法
 
 1. 在本目录打开 Codex；
 2. 阅读 `README.md` 和 `docs/README.md`；
-3. 查看 [M1 审查记录](docs/milestone-reviews/m1.md)；
-4. 执行 `codex/02-domain-m2.md` 开始 M2；
+3. 查看 [M2 审查记录](docs/milestone-reviews/m2.md)；
+4. 执行 `codex/03-storage-m3.md` 开始 M3；
 5. 完成后运行 `codex/milestone-review.md` 更新里程碑审查；
 6. 后续严格按编号推进。
 
@@ -33,17 +33,15 @@
 
 ## 当前里程碑边界
 
-M1 已完成：
+M2 已完成：
 
-- JSON/YAML 安全解析与硬限制；
-- Schema 1.0.0/1.1.0 校验和显式迁移；
-- 容错标准化、业务语义校验和统一 Issue；
-- `blocked / recovered / conformant` 隔离预览；
-- 摘要和修复提示词生成。
+- M1 的安全导入、迁移、问题与隔离预览；
+- Workspace DTO Mapper、领域不变量、selectors 和十条编辑命令；
+- Immer patches 驱动的 Undo/Redo、交通 stale 与候选关系；
+- 受 Schema/语义门禁保护的无损导出与 M1 往返验证。
 
-M1 不包含：
+M2 不包含：
 
-- 写入 Workspace、Dexie 或 Redux；
-- 领域编辑命令、Undo/Redo 或 Export；
-- 导入 UI、地图或 Provider SDK；
+- Dexie、自动保存、快照或原子导入提交；
+- Redux/React UI、地图或 Provider SDK；
 - 自动调用 AI 或业务后端。

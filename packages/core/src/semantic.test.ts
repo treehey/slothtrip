@@ -57,7 +57,7 @@ describe("core semantic validation", () => {
       mode: "walk",
       origin: "imported_unknown",
       locked: false,
-      status: "needs_update",
+      status: "stale",
       extensions: {}
     });
   });

@@ -1,0 +1,553 @@
+import { enablePatches, produceWithPatches, type Patch } from "immer";
+import {
+  isTripSpecDateTime,
+  isTripSpecGeo,
+  isTripSpecStableId,
+  TRIPSPEC_TRANSPORT_MODES,
+  type CandidateItem,
+  type Geo,
+  type ItineraryItem,
+  type TransportMode
+} from "@slothtrip/schema";
+import { validateWorkspaceInvariants } from "./invariants.js";
+import type { TripIssue } from "./issues.js";
+import { workspaceHasStableId } from "./stable-ids.js";
+import { valueOriginFromTransport } from "./workspace.js";
+import type {
+  ValueOrigin,
+  WorkspaceDocument,
+  WorkspaceItineraryItem,
+  WorkspaceTransportSegment
+} from "./workspace.js";
+
+enablePatches();
+
+const EDITABLE_FIELDS = ["title", "notes", "priority", "status", "protection"] as const;
+
+export interface AppliedRouteValues {
+  mode: TransportMode;
+  durationMinutes?: number;
+  distanceKm?: number;
+  providerId?: string;
+  calculatedAt?: string;
+}
+
+export type WorkspaceCommand =
+  | { type: "reorder-item"; commandId: string; dayId: string; itemId: string; toIndex: number }
+  | {
+      type: "move-item-to-day";
+      commandId: string;
+      itemId: string;
+      targetDayId: string;
+      targetIndex: number;
+    }
+  | {
+      type: "update-item-field";
+      commandId: string;
+      itemId: string;
+      field: EditableItemField;
+      value: string | undefined;
+    }
+  | {
+      type: "schedule-candidate";
+      commandId: string;
+      candidateId: string;
+      dayId: string;
+      index: number;
+      newItemId: string;
+    }
+  | {
+      type: "return-item-to-candidate-pool";
+      commandId: string;
+      itemId: string;
+      newCandidateId?: string;
+    }
+  | { type: "confirm-place-match"; commandId: string; placeId: string; geo?: Geo }
+  | {
+      type: "apply-route-suggestion";
+      commandId: string;
+      segmentId: string;
+      suggestion: AppliedRouteValues;
+    }
+  | {
+      type: "set-manual-transport";
+      commandId: string;
+      segmentId: string;
+      transport: AppliedRouteValues;
+    }
+  | { type: "lock-value"; commandId: string; segmentId: string }
+  | { type: "unlock-value"; commandId: string; segmentId: string };
+
+const WORKSPACE_COMMAND_TYPES = [
+  "reorder-item",
+  "move-item-to-day",
+  "update-item-field",
+  "schedule-candidate",
+  "return-item-to-candidate-pool",
+  "confirm-place-match",
+  "apply-route-suggestion",
+  "set-manual-transport",
+  "lock-value",
+  "unlock-value"
+] as const satisfies readonly WorkspaceCommand["type"][];
+
+export type EditableItemField = (typeof EDITABLE_FIELDS)[number];
+export interface CommandFailure {
+  code: string;
+  messageKey: string;
+}
+export interface CommandResult {
+  commandId: string;
+  applied: boolean;
+  next: WorkspaceDocument;
+  patches: Patch[];
+  inversePatches: Patch[];
+  affectedEntityIds: string[];
+  generatedIssues: TripIssue[];
+  failure?: CommandFailure;
+}
+export interface ApplyDecision {
+  allowed: boolean;
+  requiresConfirmation: boolean;
+  reason: "allowed" | "manual_value" | "manual_lock";
+}
+
+/** Pure priority rule shared by route, place, and future provider suggestions. */
+export function canApplySuggestedValue(
+  current: ValueOrigin,
+  suggestion: "provider" | "ai",
+  locked = false
+): ApplyDecision {
+  if (locked || current === "manual_locked")
+    return { allowed: false, requiresConfirmation: true, reason: "manual_lock" };
+  if (current === "manual")
+    return { allowed: false, requiresConfirmation: false, reason: "manual_value" };
+  return {
+    allowed: suggestion === "provider" || current === "imported_unknown" || current === "ai",
+    requiresConfirmation: false,
+    reason: "allowed"
+  };
+}
+
+/** The sole external seam for deterministic, side-effect-free workspace edits. */
+export function executeWorkspaceCommand(
+  workspace: WorkspaceDocument,
+  command: WorkspaceCommand
+): CommandResult {
+  if (!isWorkspaceCommandEnvelope(command))
+    return failure(workspace, runtimeCommandId(command), fail("COMMAND"));
+  const precondition = validateCommand(workspace, command);
+  if (precondition !== undefined) return failure(workspace, command.commandId, precondition);
+  const [next, patches, inversePatches] = produceWithPatches(workspace, (draft) => {
+    switch (command.type) {
+      case "reorder-item":
+        moveWithin(draft.itemOrderByDayId[command.dayId]!, command.itemId, command.toIndex);
+        rebuildSegments(draft, [command.dayId]);
+        break;
+      case "move-item-to-day": {
+        const item = draft.itemsById[command.itemId]!;
+        const sourceDayId = item.dayId;
+        remove(draft.itemOrderByDayId[sourceDayId]!, item.id);
+        draft.itemOrderByDayId[command.targetDayId]!.splice(command.targetIndex, 0, item.id);
+        item.dayId = command.targetDayId;
+        rebuildSegments(draft, [sourceDayId, command.targetDayId]);
+        break;
+      }
+      case "update-item-field":
+        setEditableItemField(draft.itemsById[command.itemId]!, command.field, command.value);
+        break;
+      case "schedule-candidate":
+        scheduleCandidate(draft, command);
+        break;
+      case "return-item-to-candidate-pool":
+        returnItemToCandidatePool(draft, command);
+        break;
+      case "confirm-place-match": {
+        const place = draft.placesById[command.placeId]!;
+        const geoChanged =
+          command.geo !== undefined && hasCoordinateChanged(place.geo, command.geo);
+        place.match_status = "confirmed";
+        place.match_source = "manual";
+        if (command.geo !== undefined && place.geo?.locked !== true)
+          place.geo = { ...command.geo, source: "manual" };
+        rebuildSegments(draft, draft.dayOrder);
+        if (geoChanged) markPlaceRoutesStale(draft, command.placeId);
+        break;
+      }
+      case "apply-route-suggestion":
+        applySuggestion(
+          draft.transportSegmentsById[command.segmentId]!,
+          command.suggestion,
+          "provider"
+        );
+        break;
+      case "set-manual-transport":
+        applySuggestion(
+          draft.transportSegmentsById[command.segmentId]!,
+          command.transport,
+          "manual"
+        );
+        break;
+      case "lock-value": {
+        const segment = draft.transportSegmentsById[command.segmentId]!;
+        segment.locked = true;
+        segment.origin = "manual_locked";
+        break;
+      }
+      case "unlock-value": {
+        const segment = draft.transportSegmentsById[command.segmentId]!;
+        segment.locked = false;
+        segment.origin = valueOriginFromTransport(segment.fileSource, false);
+        break;
+      }
+    }
+  });
+  const generatedIssues = validateWorkspaceInvariants(next);
+  if (generatedIssues.length > 0)
+    return failure(
+      workspace,
+      command.commandId,
+      { code: "INVARIANT_VIOLATION", messageKey: "workspace.command.invariantViolation" },
+      generatedIssues
+    );
+  return {
+    commandId: command.commandId,
+    applied: true,
+    next,
+    patches,
+    inversePatches,
+    affectedEntityIds: affectedIds(command),
+    generatedIssues
+  };
+}
+
+function isWorkspaceCommandEnvelope(value: unknown): value is WorkspaceCommand {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record["commandId"] === "string" &&
+    record["commandId"].length > 0 &&
+    typeof record["type"] === "string" &&
+    WORKSPACE_COMMAND_TYPES.includes(record["type"] as WorkspaceCommand["type"])
+  );
+}
+
+function runtimeCommandId(value: unknown): string {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return "";
+  const commandId = (value as Record<string, unknown>)["commandId"];
+  return typeof commandId === "string" ? commandId : "";
+}
+
+function validateCommand(
+  workspace: WorkspaceDocument,
+  command: WorkspaceCommand
+): CommandFailure | undefined {
+  if (command.type === "reorder-item")
+    return validOrder(workspace, command.dayId, command.itemId, command.toIndex, "REORDER");
+  if (command.type === "move-item-to-day")
+    return workspace.itemsById[command.itemId] === undefined
+      ? fail("MOVE")
+      : validInsert(workspace, command.targetDayId, command.targetIndex, "MOVE");
+  if (command.type === "update-item-field")
+    return workspace.itemsById[command.itemId] === undefined || !isEditableValue(command)
+      ? fail("UPDATE")
+      : undefined;
+  if (command.type === "schedule-candidate") {
+    const candidate = workspace.candidatesById[command.candidateId];
+    return candidate === undefined ||
+      candidate.state !== "available" ||
+      typeof candidate.title !== "string" ||
+      candidate.title.length === 0 ||
+      !isTripSpecStableId(command.newItemId) ||
+      workspaceHasStableId(workspace, command.newItemId)
+      ? fail("SCHEDULE")
+      : validInsert(workspace, command.dayId, command.index, "SCHEDULE");
+  }
+  if (command.type === "return-item-to-candidate-pool") {
+    const item = workspace.itemsById[command.itemId];
+    return item === undefined ||
+      (item.origin_candidate_id === undefined &&
+        (!isTripSpecStableId(command.newCandidateId) ||
+          workspaceHasStableId(workspace, command.newCandidateId)))
+      ? fail("RETURN")
+      : undefined;
+  }
+  if (command.type === "confirm-place-match")
+    return workspace.placesById[command.placeId] === undefined ||
+      (command.geo !== undefined && workspace.placesById[command.placeId]?.geo?.locked === true) ||
+      (command.geo !== undefined && !isTripSpecGeo(command.geo))
+      ? fail("PLACE_CONFIRMATION")
+      : undefined;
+  const segment = workspace.transportSegmentsById[command.segmentId];
+  if (segment === undefined) return fail("TRANSPORT");
+  if (
+    (command.type === "apply-route-suggestion" && !isValidAppliedRouteValues(command.suggestion)) ||
+    (command.type === "set-manual-transport" && !isValidAppliedRouteValues(command.transport))
+  )
+    return fail("TRANSPORT_VALUES");
+  if (command.type === "set-manual-transport" && segment.locked)
+    return {
+      code: "LOCKED_VALUE",
+      messageKey: "workspace.command.suggestionNotAllowed"
+    };
+  if (command.type === "apply-route-suggestion") {
+    const decision = canApplySuggestedValue(segment.origin, "provider", segment.locked);
+    return decision.allowed
+      ? undefined
+      : {
+          code: decision.reason === "manual_lock" ? "LOCKED_VALUE" : "MANUAL_VALUE",
+          messageKey: "workspace.command.suggestionNotAllowed"
+        };
+  }
+  return undefined;
+}
+
+function scheduleCandidate(
+  workspace: WorkspaceDocument,
+  command: Extract<WorkspaceCommand, { type: "schedule-candidate" }>
+): void {
+  const candidate = workspace.candidatesById[command.candidateId]!;
+  workspace.itemsById[command.newItemId] = {
+    id: command.newItemId,
+    dayId: command.dayId,
+    title: candidate.title,
+    type: candidateTypeToItemType(candidate.type),
+    time: { precision: "unscheduled" },
+    ...(candidate.place_id === undefined ? {} : { place_id: candidate.place_id }),
+    priority: candidate.priority,
+    ...(candidate.notes === undefined ? {} : { notes: candidate.notes }),
+    ...(candidate.tags === undefined ? {} : { tags: candidate.tags }),
+    ...(candidate.extensions === undefined ? {} : { extensions: candidate.extensions }),
+    expenseIds: [],
+    origin_candidate_id: candidate.id
+  };
+  candidate.state = "scheduled";
+  candidate.scheduled_item_id = command.newItemId;
+  workspace.itemOrderByDayId[command.dayId]!.splice(command.index, 0, command.newItemId);
+  const order = workspace.itemOrderByDayId[command.dayId]!;
+  const previous = command.index === 0 ? undefined : workspace.itemsById[order[command.index - 1]!];
+  workspace.transportSegmentsById[`segment_before:${command.newItemId}`] = {
+    id: `segment_before:${command.newItemId}`,
+    dayId: command.dayId,
+    destinationItemId: command.newItemId,
+    ...(previous?.place_id === undefined &&
+    workspace.daysById[command.dayId]?.start_place_id === undefined
+      ? {}
+      : { fromPlaceId: previous?.place_id ?? workspace.daysById[command.dayId]?.start_place_id }),
+    ...(candidate.place_id === undefined ? {} : { toPlaceId: candidate.place_id }),
+    mode: "custom",
+    origin: "imported_unknown",
+    locked: false,
+    status: candidate.place_id === undefined ? "missing" : "stale",
+    fileSource: undefined,
+    fileStatus: "needs_update",
+    extensions: {}
+  };
+  rebuildSegments(workspace, [command.dayId]);
+}
+function returnItemToCandidatePool(
+  workspace: WorkspaceDocument,
+  command: Extract<WorkspaceCommand, { type: "return-item-to-candidate-pool" }>
+): void {
+  const item = workspace.itemsById[command.itemId]!;
+  remove(workspace.itemOrderByDayId[item.dayId]!, item.id);
+  delete workspace.itemsById[item.id];
+  delete workspace.transportSegmentsById[`segment_before:${item.id}`];
+  if (item.origin_candidate_id !== undefined) {
+    const candidate = workspace.candidatesById[item.origin_candidate_id]!;
+    candidate.state = "available";
+    delete candidate.scheduled_item_id;
+    rebuildSegments(workspace, [item.dayId]);
+    return;
+  }
+  workspace.candidatesById[command.newCandidateId!] = {
+    id: command.newCandidateId!,
+    title: item.title,
+    type: itemTypeToCandidateType(item.type),
+    ...(item.place_id === undefined ? {} : { place_id: item.place_id }),
+    priority: item.priority ?? "normal",
+    ...(item.expenseIds[0] === undefined ? {} : { estimatedExpenseId: item.expenseIds[0] }),
+    ...(item.sources === undefined ? {} : { sources: item.sources }),
+    ...(item.notes === undefined ? {} : { notes: item.notes }),
+    ...(item.tags === undefined ? {} : { tags: item.tags }),
+    ...(item.extensions === undefined ? {} : { extensions: item.extensions }),
+    state: "available"
+  };
+  rebuildSegments(workspace, [item.dayId]);
+}
+function applySuggestion(
+  segment: WorkspaceTransportSegment,
+  suggestion: AppliedRouteValues,
+  origin: "provider" | "manual"
+): void {
+  segment.mode = suggestion.mode;
+  segment.durationMinutes = suggestion.durationMinutes;
+  segment.distanceKm = suggestion.distanceKm;
+  segment.providerId = suggestion.providerId;
+  segment.calculatedAt = suggestion.calculatedAt;
+  segment.fileSource = origin === "provider" ? "map" : "manual";
+  segment.origin = segment.locked ? "manual_locked" : origin;
+  segment.status = "current";
+  segment.fileStatus = origin === "provider" ? "verified" : "manual_override";
+}
+function rebuildSegments(workspace: WorkspaceDocument, dayIds: readonly string[]): void {
+  for (const dayId of new Set(dayIds)) {
+    const order = workspace.itemOrderByDayId[dayId] ?? [];
+    for (const [index, itemId] of order.entries()) {
+      const segment = workspace.transportSegmentsById[`segment_before:${itemId}`];
+      const item = workspace.itemsById[itemId];
+      if (segment === undefined || item === undefined) continue;
+      const previous = index === 0 ? undefined : workspace.itemsById[order[index - 1]!];
+      const from =
+        previous?.place_id ?? (index === 0 ? workspace.daysById[dayId]?.start_place_id : undefined);
+      const to = item.place_id;
+      if (segment.fromPlaceId !== from || segment.toPlaceId !== to || segment.dayId !== dayId) {
+        segment.dayId = dayId;
+        segment.fromPlaceId = from;
+        segment.toPlaceId = to;
+        segment.status = from === undefined || to === undefined ? "missing" : "stale";
+        segment.fileStatus = "needs_update";
+      }
+    }
+  }
+}
+function markPlaceRoutesStale(workspace: WorkspaceDocument, placeId: string): void {
+  for (const segment of Object.values(workspace.transportSegmentsById)) {
+    if (segment.fromPlaceId !== placeId && segment.toPlaceId !== placeId) continue;
+    segment.status = "stale";
+    segment.fileStatus = "needs_update";
+  }
+}
+function hasCoordinateChanged(
+  current: { latitude: number; longitude: number; crs?: string } | undefined,
+  next: { latitude: number; longitude: number; crs?: string }
+): boolean {
+  return (
+    current?.latitude !== next.latitude ||
+    current?.longitude !== next.longitude ||
+    current?.crs !== next.crs
+  );
+}
+function setEditableItemField(
+  item: WorkspaceItineraryItem,
+  field: EditableItemField,
+  value: string | undefined
+): void {
+  if (field === "title") item.title = value ?? "";
+  else if (field === "notes") item.notes = value;
+  else if (field === "priority") item.priority = value as WorkspaceItineraryItem["priority"];
+  else if (field === "status") item.status = value as WorkspaceItineraryItem["status"];
+  else item.protection = value as WorkspaceItineraryItem["protection"];
+}
+function isEditableValue(
+  command: Extract<WorkspaceCommand, { type: "update-item-field" }>
+): boolean {
+  if (!EDITABLE_FIELDS.includes(command.field)) return false;
+  if (command.field === "title")
+    return typeof command.value === "string" && command.value.length > 0;
+  if (command.value === undefined) return true;
+  if (command.field === "priority")
+    return ["must", "want", "normal", "backup", "exclude"].includes(command.value);
+  if (command.field === "status")
+    return ["planned", "confirmed", "completed", "skipped", "cancelled"].includes(command.value);
+  if (command.field === "protection")
+    return ["normal", "prefer_keep", "confirmed", "booked", "paid"].includes(command.value);
+  return typeof command.value === "string";
+}
+function isValidAppliedRouteValues(values: unknown): values is AppliedRouteValues {
+  if (typeof values !== "object" || values === null || Array.isArray(values)) return false;
+  const record = values as Record<string, unknown>;
+  if (
+    Object.keys(record).some(
+      (key) =>
+        !["mode", "durationMinutes", "distanceKm", "providerId", "calculatedAt"].includes(key)
+    )
+  )
+    return false;
+  return (
+    TRIPSPEC_TRANSPORT_MODES.includes(record["mode"] as TransportMode) &&
+    (record["durationMinutes"] === undefined ||
+      (Number.isInteger(record["durationMinutes"]) &&
+        (record["durationMinutes"] as number) >= 0)) &&
+    (record["distanceKm"] === undefined ||
+      (Number.isFinite(record["distanceKm"]) && (record["distanceKm"] as number) >= 0)) &&
+    (record["providerId"] === undefined || typeof record["providerId"] === "string") &&
+    (record["calculatedAt"] === undefined || isTripSpecDateTime(record["calculatedAt"]))
+  );
+}
+function validOrder(
+  workspace: WorkspaceDocument,
+  dayId: string,
+  itemId: string,
+  index: number,
+  prefix: string
+): CommandFailure | undefined {
+  const order = workspace.itemOrderByDayId[dayId];
+  return order === undefined ||
+    !order.includes(itemId) ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index >= order.length
+    ? fail(prefix)
+    : undefined;
+}
+function validInsert(
+  workspace: WorkspaceDocument,
+  dayId: string,
+  index: number,
+  prefix: string
+): CommandFailure | undefined {
+  const order = workspace.itemOrderByDayId[dayId];
+  return order === undefined || !Number.isInteger(index) || index < 0 || index > order.length
+    ? fail(prefix)
+    : undefined;
+}
+function candidateTypeToItemType(type: CandidateItem["type"]): ItineraryItem["type"] {
+  return type === "transport" ? "local_transport" : (type ?? "other");
+}
+function itemTypeToCandidateType(type: ItineraryItem["type"]): NonNullable<CandidateItem["type"]> {
+  if (type === "intercity_transport" || type === "local_transport") return "transport";
+  if (type === "free_time" || type === "note") return "other";
+  return type;
+}
+function fail(prefix: string): CommandFailure {
+  return {
+    code: `${prefix}_PRECONDITION_FAILED`,
+    messageKey: `workspace.command.${prefix.toLowerCase()}Precondition`
+  };
+}
+function moveWithin(values: string[], id: string, targetIndex: number): void {
+  remove(values, id);
+  values.splice(targetIndex, 0, id);
+}
+function remove(values: string[], id: string): void {
+  const index = values.indexOf(id);
+  if (index >= 0) values.splice(index, 1);
+}
+function affectedIds(command: WorkspaceCommand): string[] {
+  if (command.type === "reorder-item") return [command.dayId, command.itemId];
+  if (command.type === "move-item-to-day") return [command.itemId, command.targetDayId];
+  if (command.type === "schedule-candidate")
+    return [command.candidateId, command.newItemId, command.dayId];
+  if (command.type === "return-item-to-candidate-pool") return [command.itemId];
+  if (command.type === "confirm-place-match") return [command.placeId];
+  if (command.type === "update-item-field") return [command.itemId];
+  return [command.segmentId];
+}
+function failure(
+  workspace: WorkspaceDocument,
+  commandId: string,
+  cause: CommandFailure,
+  generatedIssues: TripIssue[] = []
+): CommandResult {
+  return {
+    commandId,
+    applied: false,
+    next: workspace,
+    patches: [],
+    inversePatches: [],
+    affectedEntityIds: [],
+    generatedIssues,
+    failure: cause
+  };
+}

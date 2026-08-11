@@ -2,6 +2,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import type { AnySchema, ValidateFunction } from "ajv";
 import type { TripSpecDocument } from "./dto.js";
+import type { Geo } from "./dto.js";
 import { tripSpecSchema, tripSpecV1_0Schema } from "./schema.js";
 
 export function createTripSpecValidator(): ValidateFunction<TripSpecDocument>;
@@ -12,12 +13,35 @@ export function createTripSpecValidator(
 export function createTripSpecValidator(
   schemaVersion: "1.0.0" | "1.1.0" = "1.1.0"
 ): ValidateFunction<unknown> {
-  const ajv = new Ajv2020({ allErrors: true, strict: true });
-  addFormats(ajv, ["date", "date-time", "uri"]);
+  const ajv = createConfiguredAjv();
 
   if (schemaVersion === "1.1.0") {
     return ajv.compile<TripSpecDocument>(tripSpecSchema as AnySchema);
   }
 
   return ajv.compile(tripSpecV1_0Schema as AnySchema);
+}
+
+let dateTimeValidator: ValidateFunction<string> | undefined;
+let geoValidator: ValidateFunction<Geo> | undefined;
+
+/** Uses the exact Ajv/ajv-formats configuration that validates TripSpec documents. */
+export function isTripSpecDateTime(value: unknown): value is string {
+  dateTimeValidator ??= createConfiguredAjv().compile<string>({
+    type: "string",
+    format: "date-time"
+  });
+  return dateTimeValidator(value);
+}
+
+/** Validates the complete Geo object, including additionalProperties. */
+export function isTripSpecGeo(value: unknown): value is Geo {
+  geoValidator ??= createConfiguredAjv().compile<Geo>(tripSpecSchema.$defs.geo as AnySchema);
+  return geoValidator(value);
+}
+
+function createConfiguredAjv(): Ajv2020 {
+  const ajv = new Ajv2020({ allErrors: true, strict: true });
+  addFormats(ajv, ["date", "date-time", "uri"]);
+  return ajv;
 }

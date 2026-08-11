@@ -6,7 +6,7 @@ SlothTrip Studio 是一个本地优先的可视化行程编排 Web 应用：用�
 
 ## 当前状态
 
-**M1（导入流水线）已完成并通过本地质量门禁。** 二进制输入、安全解析、1.0→1.1 迁移、容错标准化、统一 Issue、业务校验、隔离预览、摘要和修复提示词均已就绪，可以开始 M2 工作区领域核心。
+**M2（工作区领域核心）已完成并通过本地质量门禁。** 纯领域 Workspace、双向 DTO Mapper、不变量、十条编辑命令、Undo/Redo、交通失效、候选关系、导出门禁和往返验证均已就绪；可以开始 M3 本地持久化，但 M3 尚未开始。
 
 开工入口见 [START-HERE.md](START-HERE.md)，文档地图与权威边界见 [docs/README.md](docs/README.md)。
 
@@ -27,8 +27,8 @@ M0 已按架构建立 `apps/`、`packages/`、`tooling/`、工作区配置和 CI
 
 1. 使用 Node.js 22 LTS（至少 22.12）和 pnpm 10。
 2. 完整阅读 [START-HERE.md](START-HERE.md) 指定的规范源。
-3. 查看已通过的 [M1 审查记录](docs/milestone-reviews/m1.md)。
-4. 从 [codex/02-domain-m2.md](codex/02-domain-m2.md) 开始 M2。
+3. 查看已通过的 [M2 审查记录](docs/milestone-reviews/m2.md)。
+4. 从 [codex/03-storage-m3.md](codex/03-storage-m3.md) 开始 M3。
 
 ## 开发环境
 
@@ -40,7 +40,7 @@ pnpm check
 pnpm build
 ```
 
-常用命令还包括 `pnpm dev`、`pnpm test:unit` 和 `pnpm test:e2e`。M1 只生成隔离的 `ImportPreview`，不会写入工作区；编辑命令、Undo/Redo、导出、持久化、地图和 UI 属于后续里程碑。
+常用命令还包括 `pnpm dev`、`pnpm test:unit` 和 `pnpm test:e2e`。M1 生成隔离的 `ImportPreview`；M2 在纯领域层提供编辑命令、Undo/Redo 与导出。持久化、地图和 UI 仍属于后续里程碑。
 
 ## 原型
 

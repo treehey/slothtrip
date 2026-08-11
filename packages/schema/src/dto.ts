@@ -8,36 +8,39 @@ export type JsonArray = JsonValue[];
 export type Extensions = Record<string, JsonValue>;
 
 export interface Generator {
-  name: string;
+  name?: string;
   version?: string;
+  model?: string;
   note?: string;
 }
 
 export interface Money {
   amount: number;
   currency: string;
-  per?: "person" | "total" | "unknown";
-  certainty?: "estimated" | "confirmed" | "paid" | "unknown";
+  per?: "person" | "total" | "room" | "item";
+  certainty?: "estimated" | "confirmed" | "paid";
+  note?: string;
 }
 
 export interface Source {
-  id?: string;
-  platform?: string;
+  id: string;
+  platform: "xiaohongshu" | "douyin" | "bilibili" | "website" | "map" | "friend" | "ai" | "other";
   title?: string;
   url?: string;
+  author?: string;
   summary?: string;
-  captured_at?: string;
-  extensions?: Extensions;
+  note?: string;
 }
 
 export interface Booking {
   required?: boolean;
-  status?: "not_needed" | "to_book" | "booked" | "paid" | "cancelled" | "unknown";
+  status?: "not_required" | "unhandled" | "to_book" | "booked" | "cancelled";
+  opens_at?: string;
+  deadline?: string;
   url?: string;
   owner_traveler_id?: string;
   reference_code?: string;
   note?: string;
-  extensions?: Extensions;
 }
 
 export interface Geo {
@@ -52,11 +55,21 @@ export interface Place {
   id: string;
   name: string;
   aliases?: string[];
-  category?: string;
+  category?:
+    | "attraction"
+    | "restaurant"
+    | "hotel"
+    | "station"
+    | "airport"
+    | "shopping"
+    | "activity"
+    | "meeting_point"
+    | "other";
   address?: string;
   city?: string;
   country_code?: string;
   geo?: Geo;
+  provider_refs?: Record<string, string>;
   match_status?: "confirmed" | "auto_matched" | "needs_confirmation" | "unmatched";
   match_confidence?: number;
   match_source?: "manual" | "provider" | "ai" | "imported" | "unknown";
@@ -65,18 +78,16 @@ export interface Place {
   opening_hours_note?: string;
   sources?: Source[];
   notes?: string;
-  tags?: string[];
   extensions?: Extensions;
 }
 
 export type TimeSpec =
-  | { precision: "unscheduled"; note?: string; extensions?: Extensions }
+  | { precision: "unscheduled"; note?: string }
   | {
       precision: "period";
       period: "early_morning" | "morning" | "noon" | "afternoon" | "evening" | "night";
       duration_minutes?: number;
       note?: string;
-      extensions?: Extensions;
     }
   | {
       precision: "approximate";
@@ -84,7 +95,6 @@ export type TimeSpec =
       duration_minutes?: number;
       flexibility_minutes?: number;
       note?: string;
-      extensions?: Extensions;
     }
   | {
       precision: "exact";
@@ -92,7 +102,6 @@ export type TimeSpec =
       duration_minutes?: number;
       flexibility_minutes?: number;
       note?: string;
-      extensions?: Extensions;
     }
   | {
       precision: "range";
@@ -102,19 +111,35 @@ export type TimeSpec =
       duration_minutes?: number;
       flexibility_minutes?: number;
       note?: string;
-      extensions?: Extensions;
     };
 
 export interface Expense {
   id: string;
-  category: string;
+  category:
+    | "intercity_transport"
+    | "local_transport"
+    | "accommodation"
+    | "food"
+    | "ticket_activity"
+    | "shopping"
+    | "other";
   money: Money;
   description?: string;
-  booking_status?: string;
+  booking_status?: "none" | "to_pay" | "paid" | "refunded";
   owner_traveler_id?: string;
-  notes?: string;
   extensions?: Extensions;
 }
+
+export type ItineraryItemType =
+  | "attraction"
+  | "meal"
+  | "accommodation"
+  | "intercity_transport"
+  | "local_transport"
+  | "rest"
+  | "free_time"
+  | "note"
+  | "other";
 
 export type TransportMode =
   | "walk"
@@ -146,10 +171,10 @@ export interface Transport {
 
 export interface ItineraryItem {
   id: string;
-  type: string;
+  type: ItineraryItemType;
   title: string;
   place_id?: string;
-  time?: TimeSpec;
+  time: TimeSpec;
   transport_from_previous?: Transport;
   expenses?: Expense[];
   booking?: Booking;
@@ -163,6 +188,9 @@ export interface ItineraryItem {
   extensions?: Extensions;
   origin_candidate_id?: string;
 }
+
+export type CandidateItemType =
+  "attraction" | "meal" | "accommodation" | "transport" | "rest" | "other";
 
 export interface Day {
   id: string;
@@ -178,7 +206,7 @@ export interface Day {
 export interface CandidateItem {
   id: string;
   title: string;
-  type?: string;
+  type?: CandidateItemType;
   place_id?: string;
   priority: "must" | "want" | "normal" | "backup" | "exclude";
   recommended_duration_minutes?: number;
@@ -214,7 +242,14 @@ export interface Traveler {
   display_name: string;
   role?: "planner" | "participant" | "viewer";
   notes?: string;
-  extensions?: Extensions;
+}
+
+export interface TripDestination {
+  country_code?: string;
+  country?: string;
+  region?: string;
+  city?: string;
+  display_name?: string;
 }
 
 export interface Trip {
@@ -226,6 +261,7 @@ export interface Trip {
   summary?: string;
   timezone?: string;
   locale?: string;
+  destination?: TripDestination;
   traveler_count?: number;
   pace?: "relaxed" | "balanced" | "intensive" | "unspecified";
   budget_target?: Money;
