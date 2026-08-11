@@ -1,6 +1,6 @@
 {
   "project": "SlothTrip",
-  "plan_version": "0.1",
+  "plan_version": "0.2",
   "schema_version": "1.1.0",
   "status": "m2_complete",
   "next_gate": "Complete M3 and record its milestone review as PASS before starting M4.",
@@ -303,8 +303,8 @@
     },
     {
       "id": "M4",
-      "title": "Studio 与编排模式",
-      "goal": "无地图完成导入—编辑—导出。",
+      "title": "Studio Shell 与编排基础",
+      "goal": "连接 M1–M3 为可操作工作区，并建立 M5 可复用的共享 UI 状态。",
       "depends_on": [
         "M3"
       ],
@@ -326,23 +326,25 @@
         },
         {
           "id": "T4.3",
-          "title": "导入预览 UI",
+          "title": "结构化内容粘贴",
           "depends_on": [
             "T4.1",
-            "M1",
-            "T3.3"
+            "M1"
           ]
         },
         {
           "id": "T4.4",
-          "title": "问题中心",
+          "title": "导入预览 UI",
           "depends_on": [
+            "T4.1",
+            "M1",
+            "T3.3",
             "T4.3"
           ]
         },
         {
           "id": "T4.5",
-          "title": "Plan Mode",
+          "title": "Plan View 基础",
           "depends_on": [
             "T4.1",
             "M2"
@@ -357,6 +359,14 @@
         },
         {
           "id": "T4.7",
+          "title": "Issue 上下文展示",
+          "depends_on": [
+            "T4.4",
+            "T4.5"
+          ]
+        },
+        {
+          "id": "T4.8",
           "title": "Undo/Redo UI",
           "depends_on": [
             "T4.5",
@@ -364,7 +374,7 @@
           ]
         },
         {
-          "id": "T4.8",
+          "id": "T4.9",
           "title": "导出 UI",
           "depends_on": [
             "T4.5",
@@ -372,22 +382,27 @@
           ]
         },
         {
-          "id": "T4.9",
-          "title": "响应式 P0",
+          "id": "T4.10",
+          "title": "响应式基础",
           "depends_on": [
             "T4.2",
-            "T4.3",
             "T4.4",
             "T4.5",
-            "T4.8"
+            "T4.9"
           ]
         }
+      ],
+      "exit_criteria": [
+        "file and pasted structured content use the same safe import pipeline",
+        "Playwright covers example, day switch, reorder, cross-day move, candidate schedule, budget, booking, undo/redo, refresh recovery, export and re-import",
+        "current day and selected item contracts are shared by future Map and current Plan views",
+        "M4 milestone review passes"
       ]
     },
     {
       "id": "M5",
-      "title": "静态地图模式",
-      "goal": "无 Key 地图可视化和故障降级。",
+      "title": "地图—日程联动与完整可视化编排",
+      "goal": "在地图上理解行程，在时间线上调整行程，并即时同步两者。",
       "depends_on": [
         "M4"
       ],
@@ -433,20 +448,59 @@
         },
         {
           "id": "T5.6",
-          "title": "静态路线 stale",
+          "title": "Map/Plan 双向定位",
+          "depends_on": [
+            "T5.5",
+            "M4"
+          ]
+        },
+        {
+          "id": "T5.7",
+          "title": "地图内编排",
+          "depends_on": [
+            "T5.6",
+            "T2.4",
+            "T2.7"
+          ]
+        },
+        {
+          "id": "T5.8",
+          "title": "路线和 stale 表达",
           "depends_on": [
             "T5.5",
             "T2.6"
           ]
         },
         {
-          "id": "T5.7",
+          "id": "T5.9",
+          "title": "地图视觉层级",
+          "depends_on": [
+            "T5.5"
+          ]
+        },
+        {
+          "id": "T5.10",
+          "title": "移动端查看",
+          "depends_on": [
+            "T5.6",
+            "T5.9"
+          ]
+        },
+        {
+          "id": "T5.11",
           "title": "Provider 故障测试",
           "depends_on": [
-            "T5.5",
-            "T5.6"
+            "T5.3",
+            "T5.4",
+            "T5.8"
           ]
         }
+      ],
+      "exit_criteria": [
+        "Map and Plan share current day, selected item and workspace state",
+        "bidirectional map/timeline focus and map-side scheduling are covered by component and E2E tests",
+        "the no-key example works and map failures do not break editing, saving or export",
+        "M5 milestone review passes"
       ]
     },
     {
@@ -457,7 +511,12 @@
         "M5"
       ],
       "optional_for_first_wave": true,
-      "merge_gate": "Only merge when all provider, privacy, CRS, failure and licensing gates pass."
+      "merge_gate": "Only merge when all provider, privacy, CRS, failure and licensing gates pass.",
+      "required_decision": [
+        "accepted-for-p0",
+        "accepted-for-p1",
+        "rejected-and-static-only"
+      ]
     },
     {
       "id": "M7",
@@ -499,7 +558,7 @@
         },
         {
           "id": "T7.5",
-          "title": "GitHub 发布",
+          "title": "发布材料",
           "depends_on": [
             "T7.1",
             "T7.2",
@@ -507,6 +566,12 @@
             "T7.4"
           ]
         }
+      ],
+      "exit_criteria": [
+        "cross-browser E2E, performance, accessibility, privacy and failure-degradation gates pass",
+        "README and demo lead with map/timeline synchronization and itinerary adjustment",
+        "release checklist records the M6 decision and all known limitations",
+        "M7 milestone review passes"
       ]
     }
   ]

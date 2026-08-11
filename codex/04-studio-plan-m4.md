@@ -1,57 +1,66 @@
-# Codex Prompt 04 — SlothTrip M4 Studio Shell 与编排模式
+# Codex Prompt 04 — SlothTrip M4 Studio Shell 与编排基础
 
-前置条件：M3 退出标准通过。
+前置条件：M3 退出标准通过；PRD v0.3 与 P0 开发计划 v0.2 已成为当前规范源。
 
-执行 **M4：Studio Shell 与 Plan Mode**，完成不依赖地图的导入—编辑—导出闭环。
+只执行 **M4：Studio Shell 与编排基础**。在不依赖在线地图 Provider 的条件下，把 M1–M3 连接成真实可操作的工作区，并为 M5 的地图—时间线联动建立共享 UI 状态。
+
+M4 不是最终产品体验，不得把长期无地图界面包装成完整 SlothTrip。
+
+## 开工预检
+
+- 明确 Map/Plan 共用的 `currentDayId`、`selectedItemId` 与模式状态；
+- UI 只通过 M2 Commands 和 Selectors 修改/读取领域状态；
+- 审计时间、预算、来源、预约和保护字段是否已有类型化领域命令；缺失时只补 M4 必需的最小命令与 Core 测试，UI 不得直接修改 Domain；
+- 导入预览、正式 Workspace、UI 状态和 Autosave 状态保持分层；
+- 独立原型只作视觉与交互参考，不复制其 standalone state。
 
 ## 视觉方向
 
-- 简单易用；
-- 直观；
-- 少文字；
-- 渐进披露；
-- 高级消费应用感；
-- 避免后台管理仪表盘；
-- 电脑端规划优先；
-- 手机 P0 只要求可打开和查看。
-
-参考已冻结的两种模式：Map Mode 与 Plan Mode 共存，但本轮只完成 Plan Mode 和 Map Mode 占位入口。
+- 地图与日程双向联动是后续核心体验；
+- 简单、直观、少技术术语、渐进披露；
+- 日程是 M4 主表面，布局为 M5 预留可缩放地图区、Inspector 与 Context Dock；
+- 避免后台仪表盘和“AI 行程审核”首页；
+- 电脑端规划优先，手机 P0 可清晰打开和查看。
 
 ## 交付
 
-- 首页、示例、提示词；
-- 导入预览；
-- 问题中心；
-- Plan Mode；
-- 日期和项目详情；
-- 预算、来源、预约和保护；
-- 候选池；
-- dnd-kit 排序/跨日/候选；
-- 非拖拽替代操作；
-- Undo/Redo UI；
-- JSON 导出；
-- 保存状态；
-- 响应式查看；
-- Component 和 Playwright tests。
+- 首页、示例、官方提示词与修复提示词；
+- JSON/YAML 文件导入和结构化内容粘贴；
+- Markdown 代码围栏清理，粘贴输入复用 M1 安全流水线；
+- conformant/recovered/blocked 导入预览与原子提交；
+- Plan View、日期导航、日程、交通段与项目详情；
+- 候选池、预算、来源、预约、付款和保护状态；
+- 上下文 Issue 与问题中心；
+- dnd-kit 排序、跨日移动、候选加入/退回及非拖拽替代操作；
+- Undo/Redo UI、保存状态、刷新恢复、JSON 导出；
+- 响应式基础、Component 与 Playwright 测试。
 
 ## 强制规则
 
-- 只使用 Redux 中同一份 Workspace；
-- 不硬编码清远为唯一逻辑；
-- Issue 从统一模型读取；
-- Fatal 不可绕过；
+- 只使用一份 Workspace 领域状态；Map/Plan 不得复制业务状态；
+- 不硬编码清远为唯一业务路径；
+- Issue 从统一模型读取，Fatal 不可绕过；
+- 粘贴内容与文件导入使用相同安全限制；
+- 不调用模型，不实现任意自然语言解析；
 - Map Mode 暂无地图时不能阻塞产品；
-- 不能引入实时 Provider；
-- 不能提前实现 AI Diff、A/B 预览或手机导出。
+- 不引入实时 Provider；
+- 不提前实现完整 Diff、复杂 A/B 分支或手机导出；
+- 拖拽必须有键盘、菜单或按钮替代。
 
-E2E 必须完成：
+## E2E 退出流程
 
 ```text
-加载示例
+打开示例
+→ 切换日期
 → 调整排序
+→ 跨日移动
 → 候选加入
 → 修改预算
-→ Undo/Redo
+→ 修改预约状态
+→ Undo / Redo
+→ 刷新恢复
 → 导出
 → 重新导入
 ```
+
+全过程不依赖在线地图。完成后运行完整 unit、component、E2E、`pnpm check` 与 `pnpm build`，再执行里程碑审查。
