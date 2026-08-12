@@ -1,6 +1,6 @@
 # M3 本地持久化执行记录
 
-> 状态：M3 实现与返工已通过独立功能门禁，待固定最终修复提交
+> 状态：M3 PASS（功能门禁与原样 `pnpm.cmd check` 均通过）
 >
 > 分支：`codex/m3-local-storage`
 >
@@ -28,6 +28,7 @@
 | 命令                                                          | 结果                                                                                   |
 | ------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `pnpm.cmd test:unit -- packages/storage/src/storage.test.ts`  | PASS：14 files / 140 tests（Vitest include 同时执行全量单测） |
+| `pnpm.cmd check`                                              | PASS：LF checkout 原样运行，format/lint/typecheck/14 files 140 tests 全通过 |
 | `pnpm.cmd lint`                                               | PASS |
 | `pnpm.cmd typecheck`                                          | PASS：全部 8 个可构建 workspace |
 | `pnpm.cmd build`                                              | PASS：全部 workspace；Studio Vite 生产构建成功 |
@@ -42,11 +43,11 @@
 - Spec 复核追加覆盖：recovered Preview 的精确 repair/issue 确认、conformant 的空确认集、伪造 committed Preview 防御、运行时 quota failover 后的内存继续编辑与未持久状态。
 - 第二次独立运行结果为 136 passed / 2 failed：一处是恢复 rollback 测试遗留的 `snapshot.create` 标签断言，已更新为实现契约 `snapshot.restore`；另一处暴露紧邻失败时 `flush()` 仅等待正在清理的 drain、丢失新 schedule 的竞态。现在使用 `lastAttemptedGeneration` 协调后继显式 flush：仅在写入开始后出现新的 generation 时才启动下一 drain，避免同一失败无限重试；新增确定性回归测试覆盖这个 cleanup 窗口。
 
-## 总门禁说明
+## 总门禁复验
 
 | 命令                                                          | 实际结果与证据                                                                                                                                                                           |
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm.cmd check` | FAIL 于 `format:check`：此 Codex 外置 worktree 将 84 个既有追踪文件检出为 CRLF，而仓库 Prettier 要求 LF；失败列表覆盖未改的 Core、Importer、Schema、fixtures 与配置。该命令尚未进入后续阶段；相同的 lint、typecheck、Vitest 已在本轮分别独立 PASS。最终提交后从 LF checkout 复验总门禁。 |
+| `pnpm.cmd check` | PASS：从提交 `03db89a` 创建 `core.autocrlf=false` 的临时 LF checkout，离线冻结安装后原样执行；Prettier、ESLint、全部 workspace typecheck、14 files / 140 tests 全通过。 |
 
 ## 环境与限制
 
