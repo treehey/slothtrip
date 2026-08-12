@@ -169,6 +169,8 @@ export interface StorageOptions {
   operationFailureInjector?: (operation: StorageOperation) => void;
   /** Test seam for the runtime fallback snapshot; production callers should omit it. */
   failoverSnapshotFailureInjector?: () => void;
+  /** Async test seam for ordering runtime fallback exports; production callers should omit it. */
+  failoverSnapshotObserver?: () => void | Promise<void>;
 }
 export interface StorageFactoryOptions extends StorageOptions {
   forceMemory?: boolean;

@@ -1265,6 +1265,79 @@ describe("AutosaveController and lifecycle adapter", () => {
     backend.repositories.close();
   });
 
+  it("falls back to memory immediately when initial shadow export reports durable unavailability", async () => {
+    const backend = await createStorage({
+      databaseName: databaseName(),
+      failoverSnapshotFailureInjector: () => {
+        throw Object.assign(new Error("database closed"), { name: "DatabaseClosedError" });
+      }
+    });
+    expect(backend.kind).toBe("memory");
+    expect(backend.unavailableReason).toMatchObject({ kind: "unavailable", operation: "open" });
+    expect(backend.fallbackReady).toBeUndefined();
+    backend.repositories.close();
+  });
+
+  it("serializes durable mutations and their shadow exports before reads can fail over", async () => {
+    let exportCount = 0;
+    let releaseExport: (() => void) | undefined;
+    const blockedExport = new Promise<void>((resolve) => {
+      releaseExport = resolve;
+    });
+    let exportBlocked: (() => void) | undefined;
+    const exportStarted = new Promise<void>((resolve) => {
+      exportBlocked = resolve;
+    });
+    let failRead = false;
+    const durableOperations: string[] = [];
+    const backend = await createStorage({
+      databaseName: databaseName(),
+      failoverSnapshotObserver: async () => {
+        exportCount += 1;
+        if (exportCount === 3) {
+          exportBlocked?.();
+          await blockedExport;
+        }
+      },
+      operationFailureInjector: (operation) => {
+        durableOperations.push(operation);
+        if (failRead && operation === "workspace.get")
+          throw Object.assign(new Error("database closed"), { name: "DatabaseClosedError" });
+      }
+    });
+    await backend.repositories.workspaces.save(record("workspace-1", "Initial"));
+
+    const settingWrite = backend.repositories.settings.set({
+      key: "recentWorkspaceId",
+      value: "workspace-1",
+      updatedAt: "2026-08-01T00:00:00.000Z"
+    });
+    await exportStarted;
+    const workspaceWrite = backend.repositories.workspaces.save(record("workspace-1", "Latest"));
+    const readDuringQueue = backend.repositories.workspaces.get("workspace-1");
+    await Promise.resolve();
+    expect(durableOperations.filter((operation) => operation === "workspace.save")).toHaveLength(1);
+
+    releaseExport?.();
+    await Promise.all([settingWrite, workspaceWrite]);
+    expect(await readDuringQueue).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Latest" } } }
+    });
+    const durableWorkspace = await backend.repositories.workspaces.get("workspace-1");
+    const durableRecent = await backend.repositories.settings.get("recentWorkspaceId");
+
+    failRead = true;
+    expect(await backend.repositories.workspaces.get("workspace-1")).toMatchObject({
+      ok: false,
+      error: { kind: "unavailable", operation: "workspace.get" }
+    });
+    expect(backend.kind).toBe("memory");
+    expect(await backend.repositories.workspaces.get("workspace-1")).toEqual(durableWorkspace);
+    expect(await backend.repositories.settings.get("recentWorkspaceId")).toEqual(durableRecent);
+    backend.repositories.close();
+  });
+
   it("fails over when IndexedDB becomes unavailable during a workspace save", async () => {
     const unavailable = Object.assign(new Error("database closed"), {
       name: "DatabaseClosedError"
@@ -1317,5 +1390,28 @@ describe("AutosaveController and lifecycle adapter", () => {
     expect(persistedTitles).toEqual(["First", "Second"]);
     expect(statuses).toEqual(["saving", "saving", "saved"]);
     controller.dispose();
+  });
+
+  it("ignores an in-flight save after disposal without scheduling another save or status", async () => {
+    const statuses: string[] = [];
+    const pending: Array<(value: { ok: true; value: WorkspaceRecord }) => void> = [];
+    const save = vi.fn(
+      () => new Promise<{ ok: true; value: WorkspaceRecord }>((resolve) => pending.push(resolve))
+    );
+    const controller = new AutosaveController({
+      repository: { save },
+      getWorkspace: () => record(),
+      durability: "durable",
+      onStatus: (status) => statuses.push(status)
+    });
+    controller.schedule();
+    const flushing = controller.flush();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    controller.schedule();
+    controller.dispose();
+    pending.shift()?.({ ok: true, value: record() });
+    expect(await flushing).toMatchObject({ ok: true, value: undefined });
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(statuses).toEqual(["saving"]);
   });
 });

@@ -32,6 +32,7 @@ export class AutosaveController {
     }, this.delayMs);
   }
   async flush(): Promise<StorageResult<WorkspaceRecord | undefined>> {
+    if (this.disposed) return ok(undefined);
     if (this.timer !== undefined) {
       clearTimeout(this.timer);
       this.timer = undefined;
@@ -63,21 +64,23 @@ export class AutosaveController {
     draining: Promise<StorageResult<WorkspaceRecord | undefined>>
   ): Promise<StorageResult<WorkspaceRecord | undefined>> {
     const result = await draining;
+    if (this.disposed) return ok(undefined);
     if (this.pending && this.generation > this.lastAttemptedGeneration) return this.flush();
     return result;
   }
   markUnavailable(): void {
-    this.options.onStatus?.("unsaved");
+    if (!this.disposed) this.options.onStatus?.("unsaved");
   }
   dispose(): void {
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = undefined;
+    this.pending = false;
     this.disposed = true;
   }
 
   private async drain(): Promise<StorageResult<WorkspaceRecord | undefined>> {
     let lastSaved: WorkspaceRecord | undefined;
-    while (this.pending) {
+    while (this.pending && !this.disposed) {
       this.pending = false;
       const generation = this.generation;
       this.lastAttemptedGeneration = generation;
@@ -85,6 +88,7 @@ export class AutosaveController {
       if (workspace === undefined) continue;
       this.options.onStatus?.("saving");
       const saved = await this.options.repository.save(clone(workspace));
+      if (this.disposed) return ok(undefined);
       if (!saved.ok) {
         this.pending = true;
         this.options.onStatus?.("failed", saved.error);
@@ -94,7 +98,7 @@ export class AutosaveController {
       if (generation === this.generation && !this.pending)
         this.options.onStatus?.(this.durability() === "durable" ? "saved" : "unsaved");
     }
-    return ok(lastSaved);
+    return ok(this.disposed ? undefined : lastSaved);
   }
 
   private durability(): "durable" | "memory" {

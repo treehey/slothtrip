@@ -23,6 +23,7 @@ export abstract class BaseStorage implements StorageRepositories {
   protected readonly failureInjector?: (stage: StorageMutationStage) => void;
   protected readonly operationFailureInjector?: (operation: StorageOperation) => void;
   protected readonly failoverSnapshotFailureInjector?: () => void;
+  protected readonly failoverSnapshotObserver?: () => void | Promise<void>;
   private snapshotSequence = 0;
   protected constructor(options: StorageOptions = {}) {
     this.now = options.now ?? (() => new Date());
@@ -30,6 +31,7 @@ export abstract class BaseStorage implements StorageRepositories {
     this.failureInjector = options.failureInjector;
     this.operationFailureInjector = options.operationFailureInjector;
     this.failoverSnapshotFailureInjector = options.failoverSnapshotFailureInjector;
+    this.failoverSnapshotObserver = options.failoverSnapshotObserver;
   }
   abstract clearWorkspace(id: string): Promise<StorageResult<void>>;
   abstract cleanup(now?: Date): Promise<StorageResult<StorageCleanupResult>>;
@@ -42,6 +44,9 @@ export abstract class BaseStorage implements StorageRepositories {
   }
   protected failFailoverSnapshot(): void {
     this.failoverSnapshotFailureInjector?.();
+  }
+  protected async observeFailoverSnapshot(): Promise<void> {
+    await this.failoverSnapshotObserver?.();
   }
   protected createWorkspace(
     id: string,

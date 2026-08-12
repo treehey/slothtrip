@@ -23,6 +23,7 @@ class RuntimeFailoverBackend implements StorageBackend {
   private failure: StorageError | undefined;
   private shadowReady = true;
   private shadowFailure: StorageError | undefined;
+  private mutationTail: Promise<void> = Promise.resolve();
   readonly repositories: StorageRepositories;
 
   constructor(
@@ -151,6 +152,7 @@ class RuntimeFailoverBackend implements StorageBackend {
     durable: () => Promise<StorageResult<T>>,
     shadow: () => Promise<StorageResult<T>>
   ): Promise<StorageResult<T>> {
+    await this.mutationTail;
     if (this.active === this.memory) return shadow();
     const result = await durable();
     if (!this.shouldFailover(result)) return result;
@@ -159,6 +161,13 @@ class RuntimeFailoverBackend implements StorageBackend {
   }
 
   private async mutate<T>(
+    durable: () => Promise<StorageResult<T>>,
+    shadow: () => Promise<StorageResult<T>>
+  ): Promise<StorageResult<T>> {
+    return this.enqueueMutation(() => this.runMutation(durable, shadow));
+  }
+
+  private async runMutation<T>(
     durable: () => Promise<StorageResult<T>>,
     shadow: () => Promise<StorageResult<T>>
   ): Promise<StorageResult<T>> {
@@ -173,6 +182,16 @@ class RuntimeFailoverBackend implements StorageBackend {
       return result;
     }
     return result;
+  }
+
+  /** Serializes durable writes, their exports, and memory clone-and-swap replays. */
+  private enqueueMutation<T>(action: () => Promise<StorageResult<T>>): Promise<StorageResult<T>> {
+    const queued = this.mutationTail.then(action, action);
+    this.mutationTail = queued.then(
+      () => undefined,
+      () => undefined
+    );
+    return queued;
   }
 
   /** A durable success remains successful even if its safety shadow cannot be refreshed. */
@@ -223,10 +242,12 @@ function memoryOptions(options: StorageFactoryOptions): StorageFactoryOptions {
   const {
     operationFailureInjector: ignoredOperationFailure,
     failoverSnapshotFailureInjector: ignoredSnapshotFailure,
+    failoverSnapshotObserver: ignoredSnapshotObserver,
     ...memory
   } = options;
   void ignoredOperationFailure;
   void ignoredSnapshotFailure;
+  void ignoredSnapshotObserver;
   return memory;
 }
 
@@ -251,6 +272,10 @@ export async function createStorage(options: StorageFactoryOptions = {}): Promis
       const hydrated = memory.hydrateForFailover(exported.value);
       if (hydrated.ok) return new RuntimeFailoverBackend(dexie, memory, { ready: true });
       return new RuntimeFailoverBackend(dexie, memory, { ready: false, error: hydrated.error });
+    }
+    if (exported.error.kind === "quota" || exported.error.kind === "unavailable") {
+      dexie.close();
+      return { kind: "memory", repositories: memory, unavailableReason: exported.error };
     }
     return new RuntimeFailoverBackend(dexie, memory, { ready: false, error: exported.error });
   }
