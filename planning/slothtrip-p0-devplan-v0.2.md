@@ -116,16 +116,16 @@ M0–M3 沿用原计划和退出标准。
 
 ## 4. 里程碑总览
 
-| 里程碑 | 目标 | 主要交付 | 退出标准 |
-|---|---|---|---|
-| M0 | 仓库与契约可持续开发 | Monorepo、Schema、Prompts、Fixtures、CI | 原计划不变 |
-| M1 | 文件可安全进入隔离预览 | Parser、Migration、Validator、Normalizer、Issue | 原计划不变 |
-| M2 | 业务状态可编辑并无损导出 | Domain、Commands、Undo/Redo、Export | 原计划不变 |
-| M3 | 工作区可恢复且导入原子化 | Dexie、Autosave、Snapshot、Repository | 原计划不变 |
-| M4 | 建立可操作的编排工作区 | Shell、Import UI、Plan 基础、候选、Inspector、Export | 无地图时可完成核心领域操作 |
-| M5 | 形成完整可视化编排体验 | Static Map、Map Mode、时间线、双向定位、路线 stale | 用户可在地图上理解并调整行程 |
-| M6 | 验证实时 Provider | POI/Geocode/Route Spike、Adapter、门禁 | 通过门禁才进入发布能力 |
-| M7 | P0 可公开发布 | E2E、性能、无障碍、文档、Pages | Release checklist 全通过 |
+| 里程碑 | 目标                     | 主要交付                                             | 退出标准                     |
+| ------ | ------------------------ | ---------------------------------------------------- | ---------------------------- |
+| M0     | 仓库与契约可持续开发     | Monorepo、Schema、Prompts、Fixtures、CI              | 原计划不变                   |
+| M1     | 文件可安全进入隔离预览   | Parser、Migration、Validator、Normalizer、Issue      | 原计划不变                   |
+| M2     | 业务状态可编辑并无损导出 | Domain、Commands、Undo/Redo、Export                  | 原计划不变                   |
+| M3     | 工作区可恢复且导入原子化 | Dexie、Autosave、Snapshot、Repository                | 原计划不变                   |
+| M4     | 建立可操作的编排工作区   | Shell、Import UI、Plan 基础、候选、Inspector、Export | 无地图时可完成核心领域操作   |
+| M5     | 形成完整可视化编排体验   | Static Map、Map Mode、时间线、双向定位、路线 stale   | 用户可在地图上理解并调整行程 |
+| M6     | 验证实时 Provider        | POI/Geocode/Route Spike、Adapter、门禁               | 通过门禁才进入发布能力       |
+| M7     | P0 可公开发布            | E2E、性能、无障碍、文档、Pages                       | Release checklist 全通过     |
 
 ---
 
@@ -584,25 +584,25 @@ README 首屏演示应优先展示：
 
 ## 9. 跨任务测试矩阵
 
-| 能力 | Unit | Component | E2E |
-|---|---:|---:|---:|
-| Schema | 必须 | — | 导入覆盖 |
-| Migration | 必须 | — | 旧文件导入 |
-| Content Paste | 必须 | 必须 | 必须 |
-| Import Preview | 必须 | 必须 | 必须 |
-| Issue | 必须 | 必须 | 必须 |
-| Domain Mapper | 必须 | — | 往返覆盖 |
-| Commands | 必须 | 部分 | 必须 |
-| Undo/Redo | 必须 | 必须 | 必须 |
-| Budget | 必须 | 必须 | 必须 |
-| Candidate | 必须 | 必须 | 必须 |
-| Storage | 必须 | — | 必须 |
-| Export | 必须 | 必须 | 必须 |
-| Provider Contract | 必须 | — | Fake Provider |
-| Map/Plan Sync | Selector | 必须 | 必须 |
-| Route Stale | 必须 | 必须 | 必须 |
-| Provider Failure | 必须 | 必须 | 必须 |
-| Mobile View | — | 必须 | 必须 |
+| 能力              |     Unit | Component |           E2E |
+| ----------------- | -------: | --------: | ------------: |
+| Schema            |     必须 |         — |      导入覆盖 |
+| Migration         |     必须 |         — |    旧文件导入 |
+| Content Paste     |     必须 |      必须 |          必须 |
+| Import Preview    |     必须 |      必须 |          必须 |
+| Issue             |     必须 |      必须 |          必须 |
+| Domain Mapper     |     必须 |         — |      往返覆盖 |
+| Commands          |     必须 |      部分 |          必须 |
+| Undo/Redo         |     必须 |      必须 |          必须 |
+| Budget            |     必须 |      必须 |          必须 |
+| Candidate         |     必须 |      必须 |          必须 |
+| Storage           |     必须 |         — |          必须 |
+| Export            |     必须 |      必须 |          必须 |
+| Provider Contract |     必须 |         — | Fake Provider |
+| Map/Plan Sync     | Selector |      必须 |          必须 |
+| Route Stale       |     必须 |      必须 |          必须 |
+| Provider Failure  |     必须 |      必须 |          必须 |
+| Mobile View       |        — |      必须 |          必须 |
 
 ---
 
@@ -639,7 +639,7 @@ Codex 不得：
 
 M4 开始前确认：
 
-- [ ] M3 已通过退出标准；
+- [x] M3 已通过退出标准；
 - [ ] PRD v0.3 已成为当前产品规范源；
 - [ ] 本开发计划已替代旧计划中 M4–M7 的范围；
 - [ ] Map/Plan shared selection contract 已明确；

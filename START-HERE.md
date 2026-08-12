@@ -4,15 +4,15 @@
 
 PRD v0.3、技术选型、系统架构、Schema 1.1.0 和 P0 开发计划 v0.2 已整理为单一入口。M0 已完成仓库与契约，M1 已完成安全导入流水线，M2 已完成纯领域工作区核心。
 
-> M2 里程碑审查已通过，可以开始 M3 本地持久化；M3 尚未开始。
+> M3 本地持久化已通过最终验收；当前可启动 M4 Studio Shell 与编排基础。
 
 ## 使用方法
 
 1. 在本目录打开 Codex；
 2. 阅读 `README.md` 和 `docs/README.md`；
 3. 查看 [M2 审查记录](docs/milestone-reviews/m2.md)；
-4. 执行 `codex/03-storage-m3.md` 开始 M3；
-5. 完成后运行 `codex/milestone-review.md` 更新里程碑审查；
+4. 阅读 `codex/03-storage-m3.md` 与 M3 执行/审查记录，确认已通过的存储边界；
+5. 按 `planning/slothtrip-p0-devplan-v0.2.md` 开始 M4，并在完成后运行 `codex/milestone-review.md` 更新里程碑审查；
 6. 后续严格按编号推进。
 
 不要一次把 M0—M7 全部交给 Codex。分阶段验收能够防止架构偏移、伪完成和大范围返工。

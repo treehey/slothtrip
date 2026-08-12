@@ -33,24 +33,24 @@
 
 ## 2. 已冻结的技术决策
 
-| 领域 | 决策 |
-|---|---|
-| 应用框架 | React 19 + TypeScript + Vite |
-| 仓库 | pnpm workspace |
-| UI 基础 | React Aria Components + Tailwind CSS + TripSpec Design Tokens |
-| 拖拽 | dnd-kit |
-| 状态管理 | Redux Toolkit |
-| 不可变变更 | Immer patches / inverse patches |
-| Schema 校验 | Ajv 2020 strict mode |
-| YAML | `yaml` 的 `parseDocument` |
-| 本地数据库 | IndexedDB + Dexie |
-| 地图演示 | MapLibre GL JS + PMTiles + 预计算路线 |
-| 实时地图 | Provider Adapter，供应商按能力接入 |
-| 单元测试 | Vitest |
-| UI 测试 | React Testing Library |
-| E2E | Playwright |
-| 部署 | GitHub Pages |
-| 后端 | P0 无业务后端 |
+| 领域        | 决策                                                          |
+| ----------- | ------------------------------------------------------------- |
+| 应用框架    | React 19 + TypeScript + Vite                                  |
+| 仓库        | pnpm workspace                                                |
+| UI 基础     | React Aria Components + Tailwind CSS + TripSpec Design Tokens |
+| 拖拽        | dnd-kit                                                       |
+| 状态管理    | Redux Toolkit                                                 |
+| 不可变变更  | Immer patches / inverse patches                               |
+| Schema 校验 | Ajv 2020 strict mode                                          |
+| YAML        | `yaml` 的 `parseDocument`                                     |
+| 本地数据库  | IndexedDB + Dexie                                             |
+| 地图演示    | MapLibre GL JS + PMTiles + 预计算路线                         |
+| 实时地图    | Provider Adapter，供应商按能力接入                            |
+| 单元测试    | Vitest                                                        |
+| UI 测试     | React Testing Library                                         |
+| E2E         | Playwright                                                    |
+| 部署        | GitHub Pages                                                  |
+| 后端        | P0 无业务后端                                                 |
 
 ---
 
@@ -536,7 +536,7 @@ days[].items[].transport_from_previous
 
 ```ts
 interface TransportSegmentEntity {
-  id: string;                 // `segment_before:${destinationItemId}`
+  id: string; // `segment_before:${destinationItemId}`
   dayId: string;
   destinationItemId: string;
   fromPlaceId?: string;
@@ -574,12 +574,7 @@ interface TransportSegmentEntity {
 对可被 Provider 更新的值使用：
 
 ```ts
-type ValueOrigin =
-  | "manual_locked"
-  | "manual"
-  | "provider"
-  | "ai"
-  | "imported_unknown";
+type ValueOrigin = "manual_locked" | "manual" | "provider" | "ai" | "imported_unknown";
 ```
 
 优先级：
@@ -736,9 +731,7 @@ interface ImportCommitDecision {
 }
 
 interface WorkspaceRepository {
-  commitImport(
-    decision: ImportCommitDecision
-  ): Promise<WorkspaceRecord>;
+  commitImport(decision: ImportCommitDecision): Promise<WorkspaceRecord>;
 }
 ```
 
@@ -816,18 +809,18 @@ Preview 存入 `importPreviews`（逻辑名称 `import_previews`），不得写�
 
 P0 硬限制：
 
-| 项目 | 上限 |
-|---|---:|
-| 单文件大小 | 10 MiB |
-| YAML alias | 50 |
-| 对象嵌套深度 | 64 |
-| Days | 100 |
-| Places | 1,000 |
-| Itinerary Items | 5,000 |
-| Candidate Items | 2,000 |
-| Sources | 10,000 |
-| 单字符串 | 100,000 字符 |
-| 根级未知字段 | Schema 规则决定 |
+| 项目            |            上限 |
+| --------------- | --------------: |
+| 单文件大小      |          10 MiB |
+| YAML alias      |              50 |
+| 对象嵌套深度    |              64 |
+| Days            |             100 |
+| Places          |           1,000 |
+| Itinerary Items |           5,000 |
+| Candidate Items |           2,000 |
+| Sources         |          10,000 |
+| 单字符串        |    100,000 字符 |
+| 根级未知字段    | Schema 规则决定 |
 
 性能目标仍按普通 3—14 日、100 个以内地点优化。
 
@@ -1210,13 +1203,13 @@ interface SnapshotRecord {
 
 ### `providerCache`（逻辑名称：`provider_cache`）
 
-使用：
+使用数据库强制的唯一复合身份：
 
 ```text
 [providerId + requestFingerprint]
 ```
 
-并保存 expiresAt。
+并保存 `expiresAt`。过期读取的判断和删除必须在同一 transaction 中完成。
 
 ### `settings`
 

@@ -15,7 +15,7 @@ SlothTrip 是产品品牌；TripSpec 是开放行程文件格式与 Schema 名�
 |    5 | [技术选型 v0.1](slothtrip-technical-research-selection-v0.1.md)     | 技术栈、约束、风险和验证项                |
 |    6 | [Schema 迁移说明](schema-1.0-to-1.1-migration.md)                   | 1.0.0 到 1.1.0 的兼容和默认值规则         |
 
-当前实施状态见 [M3 审查记录](milestone-reviews/m3.md)。M2 已通过；M3 的最终运行时 shadow 同步修订待独立复验，在此之前不得开始 M4。
+当前实施状态见 [M3 审查记录](milestone-reviews/m3.md)。M0–M3 均已通过；下一阶段是 M4 Studio Shell 与编排基础。
 
 ## 权威边界
 
@@ -44,9 +44,9 @@ SlothTrip 是产品品牌；TripSpec 是开放行程文件格式与 Schema 名�
 | GitHub Actions CI               | 通过（M0）   | [GitHub Actions CI #30698474701](https://github.com/treehey/slothtrip/actions/runs/30698474701) |
 | M1 导入流水线                   | 通过         | [M1 审查记录](milestone-reviews/m1.md)                                                          |
 | M2 工作区领域核心               | 通过（本地） | [M2 审查记录](milestone-reviews/m2.md)                                                          |
-| M3 本地持久化                   | 待复验       | [M3 审查记录](milestone-reviews/m3.md)                                                          |
+| M3 本地持久化                   | 通过         | [M3 审查记录](milestone-reviews/m3.md)                                                          |
 
-因此当前结论是：**M3 已完成实现并处于最终复验；在 M3 退出标准重新确认前，不得开始 M4。**
+因此当前结论是：**M3 退出标准已通过，按 P0 开发计划 v0.2 开始 M4。**
 
 ## 归档
 
