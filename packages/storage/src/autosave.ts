@@ -14,6 +14,7 @@ export class AutosaveController {
   private pending = false;
   private disposed = false;
   private generation = 0;
+  private draining: Promise<StorageResult<WorkspaceRecord | undefined>> | undefined;
   private readonly delayMs: number;
   constructor(private readonly options: AutosaveControllerOptions) {
     this.delayMs = options.delayMs ?? AUTOSAVE_DEBOUNCE_MS;
@@ -33,21 +34,14 @@ export class AutosaveController {
       clearTimeout(this.timer);
       this.timer = undefined;
     }
+    if (this.draining !== undefined) return this.draining;
     if (!this.pending) return ok(undefined);
-    this.pending = false;
-    const generation = this.generation;
-    const workspace = this.options.getWorkspace();
-    if (workspace === undefined) return ok(undefined);
-    this.options.onStatus?.("saving");
-    const saved = await this.options.repository.save(clone(workspace));
-    if (!saved.ok) {
-      this.pending = true;
-      this.options.onStatus?.("failed", saved.error);
-      return saved;
+    this.draining = this.drain();
+    try {
+      return await this.draining;
+    } finally {
+      this.draining = undefined;
     }
-    if (generation !== this.generation) return saved;
-    this.options.onStatus?.(this.options.durability === "durable" ? "saved" : "unsaved");
-    return saved;
   }
   markUnavailable(): void {
     this.options.onStatus?.("unsaved");
@@ -56,6 +50,33 @@ export class AutosaveController {
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = undefined;
     this.disposed = true;
+  }
+
+  private async drain(): Promise<StorageResult<WorkspaceRecord | undefined>> {
+    let lastSaved: WorkspaceRecord | undefined;
+    while (this.pending) {
+      this.pending = false;
+      const generation = this.generation;
+      const workspace = this.options.getWorkspace();
+      if (workspace === undefined) continue;
+      this.options.onStatus?.("saving");
+      const saved = await this.options.repository.save(clone(workspace));
+      if (!saved.ok) {
+        this.pending = true;
+        this.options.onStatus?.("failed", saved.error);
+        return saved;
+      }
+      lastSaved = saved.value;
+      if (generation === this.generation && !this.pending)
+        this.options.onStatus?.(this.durability() === "durable" ? "saved" : "unsaved");
+    }
+    return ok(lastSaved);
+  }
+
+  private durability(): "durable" | "memory" {
+    return typeof this.options.durability === "function"
+      ? this.options.durability()
+      : (this.options.durability ?? "memory");
   }
 }
 

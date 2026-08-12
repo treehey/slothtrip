@@ -4,14 +4,19 @@ import {
   asStorageError,
   clone,
   cloneOptional,
+  normalizeTimestampFields,
+  normalizeTimestampFieldsInPlace,
   ok,
   sanitizeStoredImportPreview,
-  StorageException
+  StorageException,
+  validateImportCommitDecision,
+  validateImportPreviewSaveInput
 } from "./base.js";
 import {
   MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES,
   STORAGE_SCHEMA_VERSION,
   type ImportCommitDecision,
+  type ImportPreviewSaveInput,
   type ProviderCacheRecord,
   type SettingRecord,
   type SnapshotRecord,
@@ -46,7 +51,7 @@ class SlothTripDexie extends Dexie implements Tables {
       settings: "key, updatedAt"
     };
     this.version(1).stores(stores);
-    this.version(STORAGE_SCHEMA_VERSION)
+    this.version(2)
       .stores(stores)
       .upgrade((tx) =>
         tx
@@ -56,6 +61,40 @@ class SlothTripDexie extends Dexie implements Tables {
             record.ignoredIssueFingerprints ??= [];
           })
       );
+    this.version(STORAGE_SCHEMA_VERSION)
+      .stores(stores)
+      .upgrade(async (tx) => {
+        await tx
+          .table("workspaces")
+          .toCollection()
+          .modify((record: Record<string, unknown>) =>
+            normalizeTimestampFieldsInPlace(record, ["updatedAt"])
+          );
+        await tx
+          .table("snapshots")
+          .toCollection()
+          .modify((record: Record<string, unknown>) =>
+            normalizeTimestampFieldsInPlace(record, ["createdAt"])
+          );
+        await tx
+          .table("importPreviews")
+          .toCollection()
+          .modify((record: Record<string, unknown>) =>
+            normalizeTimestampFieldsInPlace(record, ["createdAt", "expiresAt"])
+          );
+        await tx
+          .table("providerCache")
+          .toCollection()
+          .modify((record: Record<string, unknown>) =>
+            normalizeTimestampFieldsInPlace(record, ["createdAt", "expiresAt"])
+          );
+        await tx
+          .table("settings")
+          .toCollection()
+          .modify((record: Record<string, unknown>) =>
+            normalizeTimestampFieldsInPlace(record, ["updatedAt"])
+          );
+      });
   }
 }
 
@@ -68,12 +107,12 @@ export class DexieStorage extends BaseStorage {
       ),
     save: async (record: WorkspaceRecord) =>
       this.result("workspace.save", async () => {
-        const saved = clone(record);
+        this.failOperation("workspace.save");
+        const saved = normalizeTimestampFields(record, ["updatedAt"]);
         await this.database.workspaces.put(saved);
         return clone(saved);
       }),
-    remove: async (id: string) =>
-      this.clearWorkspace(id),
+    remove: async (id: string) => this.clearWorkspace(id),
     getMostRecent: async () =>
       this.result("workspace.get", async () => {
         const recent = await this.database.settings.get("recentWorkspaceId");
@@ -86,12 +125,13 @@ export class DexieStorage extends BaseStorage {
   readonly snapshots = {
     create: async (snapshot: SnapshotRecord) =>
       this.result("snapshot.create", async () => {
-        await this.database.snapshots.put(clone(snapshot));
+        const saved = normalizeTimestampFields(snapshot, ["createdAt"]);
+        await this.database.snapshots.put(saved);
         await this.trimSnapshots(this.database);
-        return clone(snapshot);
+        return clone(saved);
       }),
     list: async (workspaceId: string) =>
-      this.result("snapshot.create", async () =>
+      this.result("snapshot.list", async () =>
         clone(
           (
             await this.database.snapshots
@@ -102,10 +142,10 @@ export class DexieStorage extends BaseStorage {
         )
       ),
     restore: async (snapshotId: string) =>
-      this.result("snapshot.create", async () => {
+      this.result("snapshot.restore", async () => {
         const snapshot = await this.database.snapshots.get(snapshotId);
         if (snapshot === undefined)
-          throw new StorageException("not-found", "snapshot.create", "Snapshot was not found.");
+          throw new StorageException("not-found", "snapshot.restore", "Snapshot was not found.");
         let restored: WorkspaceRecord | undefined;
         await this.database.transaction(
           "rw",
@@ -117,9 +157,10 @@ export class DexieStorage extends BaseStorage {
               await this.database.snapshots.put(this.createSnapshot(current, "before_restore"));
             restored = this.createWorkspace(snapshot.workspaceId, snapshot.domain, current);
             await this.database.workspaces.put(restored);
+            this.fail("before-restore-retention");
+            await this.trimSnapshots(this.database);
           }
         );
-        await this.trimSnapshots(this.database);
         return clone(restored!);
       })
   };
@@ -128,11 +169,13 @@ export class DexieStorage extends BaseStorage {
       this.result("preview.get", async () =>
         cloneOptional(await this.database.importPreviews.get(id))
       ),
-    save: async (preview: StoredImportPreview) =>
+    save: async (preview: ImportPreviewSaveInput) =>
       this.result("preview.save", async () => {
-        const saved = sanitizeStoredImportPreview(
-          preview,
-          MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES
+        this.failOperation("preview.save");
+        validateImportPreviewSaveInput(preview);
+        const saved = normalizeTimestampFields(
+          sanitizeStoredImportPreview(preview, MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES),
+          ["createdAt", "expiresAt"]
         );
         await this.database.importPreviews.put(saved);
         return clone(saved);
@@ -153,7 +196,7 @@ export class DexieStorage extends BaseStorage {
       }),
     save: async (entry: ProviderCacheRecord) =>
       this.result("providerCache", async () => {
-        const saved = clone(entry);
+        const saved = normalizeTimestampFields(entry, ["createdAt", "expiresAt"]);
         const existing = await this.database.providerCache
           .where("[providerId+requestFingerprint]")
           .equals([saved.providerId, saved.requestFingerprint])
@@ -172,7 +215,7 @@ export class DexieStorage extends BaseStorage {
       this.result("settings", async () => cloneOptional(await this.database.settings.get(key))),
     set: async (record: SettingRecord) =>
       this.result("settings", async () => {
-        const saved = clone(record);
+        const saved = normalizeTimestampFields(record, ["updatedAt"]);
         await this.database.settings.put(saved);
         return clone(saved);
       })
@@ -236,6 +279,7 @@ export class DexieStorage extends BaseStorage {
               "workspace.commitImport",
               "Preview cannot be committed."
             );
+          validateImportCommitDecision(preview, decision);
           const recent = await this.database.settings.get("recentWorkspaceId");
           const workspaceId =
             decision.workspaceId ??

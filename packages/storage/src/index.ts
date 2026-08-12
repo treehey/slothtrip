@@ -16,6 +16,7 @@ export type {
   AutosaveControllerOptions,
   AutosaveStatus,
   ImportCommitDecision,
+  ImportPreviewSaveInput,
   ImportPreviewRepository,
   LifecycleEventTarget,
   ProviderCacheRecord,
@@ -35,6 +36,7 @@ export type {
   StorageRepositories,
   StorageResult,
   StoredImportPreview,
+  StoredImportRepair,
   VisibilityDocument,
   WorkspaceRecord,
   WorkspaceRepository

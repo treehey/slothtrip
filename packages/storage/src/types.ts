@@ -1,7 +1,7 @@
 import type { TripIssue, WorkspaceDocument } from "@slothtrip/core";
 
 export const STORAGE_IMPLEMENTATION_MILESTONE = "M3" as const;
-export const STORAGE_SCHEMA_VERSION = 2;
+export const STORAGE_SCHEMA_VERSION = 3;
 export const AUTOSAVE_DEBOUNCE_MS = 750;
 export const DEFAULT_IMPORT_PREVIEW_TTL_MS = 24 * 60 * 60 * 1_000;
 export const DEFAULT_PROVIDER_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
@@ -16,6 +16,8 @@ export type StorageOperation =
   | "workspace.remove"
   | "workspace.commitImport"
   | "snapshot.create"
+  | "snapshot.list"
+  | "snapshot.restore"
   | "preview.get"
   | "preview.save"
   | "providerCache"
@@ -61,11 +63,17 @@ export interface StoredImportPreview {
   expiresAt: string;
   normalizedCandidate?: WorkspaceDocument;
   issues: TripIssue[];
-  repairs: unknown[];
+  repairs: StoredImportRepair[];
   /** Bounded raw source text for diagnostics; arbitrary parsed objects are never persisted. */
   originalText?: string;
   originalTextTruncated?: boolean;
 }
+export interface StoredImportRepair {
+  id: string;
+}
+export type ImportPreviewSaveInput = Omit<StoredImportPreview, "status"> & {
+  status: "blocked" | "recovered" | "conformant";
+};
 export interface ProviderCacheRecord {
   id: string;
   providerId: string;
@@ -82,8 +90,8 @@ export interface SettingRecord {
 export interface ImportCommitDecision {
   previewId: string;
   workspaceId?: string;
-  acceptedRepairIds?: string[];
-  confirmedIssueIds?: string[];
+  acceptedRepairIds: string[];
+  confirmedIssueIds: string[];
 }
 export interface StorageCleanupResult {
   importPreviews: number;
@@ -105,7 +113,7 @@ export interface SnapshotRepository {
 }
 export interface ImportPreviewRepository {
   get(id: string): Promise<StorageResult<StoredImportPreview | undefined>>;
-  save(preview: StoredImportPreview): Promise<StorageResult<StoredImportPreview>>;
+  save(preview: ImportPreviewSaveInput): Promise<StorageResult<StoredImportPreview>>;
 }
 export interface ProviderCacheRepository {
   get(
@@ -136,20 +144,24 @@ export type StorageMutationStage =
   | "after-workspace"
   | "after-preview"
   | "after-settings"
-  | "before-retention";
+  | "before-retention"
+  | "before-restore-retention";
 export interface StorageOptions {
   databaseName?: string;
   now?: () => Date;
   snapshotRetention?: number;
   failureInjector?: (stage: StorageMutationStage) => void;
+  operationFailureInjector?: (operation: StorageOperation) => void;
 }
 export interface StorageFactoryOptions extends StorageOptions {
   forceMemory?: boolean;
 }
 export interface StorageBackend {
-  kind: "dexie" | "memory";
+  readonly kind: "dexie" | "memory";
   repositories: StorageRepositories;
   unavailableReason?: StorageError;
+  /** Original Dexie error that triggered runtime failover; not swallowed by the save result. */
+  readonly runtimeFailure?: StorageError;
 }
 
 export type AutosaveStatus = "idle" | "saving" | "saved" | "failed" | "unsaved";
@@ -159,7 +171,7 @@ export interface AutosaveControllerOptions {
   getWorkspace: () => WorkspaceRecord | undefined;
   onStatus?: (status: AutosaveStatus, error?: StorageError) => void;
   delayMs?: number;
-  durability?: "durable" | "memory";
+  durability?: "durable" | "memory" | (() => "durable" | "memory");
 }
 export interface LifecycleEventTarget {
   addEventListener(type: string, listener: EventListener): void;

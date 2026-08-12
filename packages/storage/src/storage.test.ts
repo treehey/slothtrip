@@ -1,16 +1,16 @@
 import "fake-indexeddb/auto";
 import Dexie from "dexie";
-import { exportTripSpec, type WorkspaceDocument } from "@slothtrip/core";
+import { createTripIssue, exportTripSpec, type WorkspaceDocument } from "@slothtrip/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AutosaveController,
   AutosaveLifecycleAdapter,
   DexieStorage,
+  type ImportPreviewSaveInput,
   MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES,
   MemoryStorage,
   createStorage,
   storageErrorToIssue,
-  type StoredImportPreview,
   type WorkspaceRecord
 } from "./index.js";
 
@@ -66,7 +66,7 @@ function record(id = "workspace-1", title = "Original trip"): WorkspaceRecord {
   };
 }
 
-function preview(id = "preview-1", title = "Imported trip"): StoredImportPreview {
+function preview(id = "preview-1", title = "Imported trip"): ImportPreviewSaveInput {
   return {
     id,
     source: { fileName: "trip.json", byteLength: 10 },
@@ -107,6 +107,32 @@ describe("DexieStorage", () => {
     expect(reloaded).toMatchObject({
       ok: true,
       value: { domain: { trip: { title: "Original trip" } } }
+    });
+    storage.close();
+  });
+
+  it("migrates v2 indexed timestamps to UTC before TTL queries", async () => {
+    const name = databaseName();
+    const v2 = new Dexie(name);
+    v2.version(2).stores({
+      workspaces: "id, documentId, updatedAt",
+      snapshots: "id, workspaceId, createdAt",
+      importPreviews: "id, status, expiresAt",
+      providerCache: "id, [providerId+requestFingerprint], expiresAt",
+      settings: "key, updatedAt"
+    });
+    await v2.open();
+    await v2.table("importPreviews").put({
+      ...preview("v2-offset"),
+      expiresAt: "2026-08-01T08:00:00+08:00"
+    });
+    v2.close();
+
+    const storage = new DexieStorage({ databaseName: name });
+    await storage.open();
+    expect(await storage.importPreviews.get("v2-offset")).toMatchObject({
+      ok: true,
+      value: { expiresAt: "2026-08-01T00:00:00.000Z" }
     });
     storage.close();
   });
@@ -206,7 +232,11 @@ describe("DexieStorage", () => {
     });
     await storage.importPreviews.save(preview());
 
-    const committed = await storage.workspaces.commitImport({ previewId: "preview-1" });
+    const committed = await storage.workspaces.commitImport({
+      previewId: "preview-1",
+      acceptedRepairIds: [],
+      confirmedIssueIds: []
+    });
     expect(committed).toMatchObject({
       ok: true,
       value: { id: "workspace-1", domain: { trip: { title: "Imported trip" } }, dirty: false }
@@ -243,7 +273,14 @@ describe("DexieStorage", () => {
     });
     expect(await storage.snapshots.list("workspace-1")).toMatchObject({
       ok: true,
-      value: expect.arrayContaining([{ kind: "before_restore", domain: { trip: { title: "Current" } } }])
+      value: expect.arrayContaining([
+        expect.objectContaining({
+          kind: "before_restore",
+          domain: expect.objectContaining({
+            trip: expect.objectContaining({ title: "Current" })
+          })
+        })
+      ])
     });
     await storage.settings.set({
       key: "recentWorkspaceId",
@@ -259,6 +296,49 @@ describe("DexieStorage", () => {
     expect(await storage.settings.get("recentWorkspaceId")).toMatchObject({
       ok: true,
       value: undefined
+    });
+    storage.close();
+  });
+
+  it("rolls snapshot restoration back when its retention pass fails", async () => {
+    const storage = new DexieStorage({
+      databaseName: databaseName(),
+      snapshotRetention: 1,
+      failureInjector: (stage) => {
+        if (stage === "before-restore-retention") throw new Error("injected restore retention");
+      }
+    });
+    await storage.open();
+    await storage.workspaces.save(record("workspace-1", "Current"));
+    await storage.snapshots.create({
+      id: "restore-target",
+      workspaceId: "workspace-1",
+      kind: "manual",
+      createdAt: "2026-08-01T00:00:00.000Z",
+      domain: workspace("Restored")
+    });
+
+    expect(await storage.snapshots.restore("restore-target")).toMatchObject({
+      ok: false,
+      error: { operation: "snapshot.create" }
+    });
+    expect(await storage.workspaces.get("workspace-1")).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Current" } } }
+    });
+    expect(await storage.snapshots.list("workspace-1")).toMatchObject({
+      ok: true,
+      value: [expect.objectContaining({ id: "restore-target", kind: "manual" })]
+    });
+    storage.close();
+  });
+
+  it("labels missing snapshot restoration with the restore operation", async () => {
+    const storage = new DexieStorage({ databaseName: databaseName() });
+    await storage.open();
+    expect(await storage.snapshots.restore("missing")).toMatchObject({
+      ok: false,
+      error: { kind: "not-found", operation: "snapshot.restore" }
     });
     storage.close();
   });
@@ -286,7 +366,13 @@ describe("DexieStorage", () => {
     });
     await storage.importPreviews.save(preview());
 
-    expect(await storage.workspaces.commitImport({ previewId: "preview-1" })).toMatchObject({
+    expect(
+      await storage.workspaces.commitImport({
+        previewId: "preview-1",
+        acceptedRepairIds: [],
+        confirmedIssueIds: []
+      })
+    ).toMatchObject({
       ok: false,
       error: { operation: "workspace.commitImport" }
     });
@@ -428,10 +514,169 @@ describe("memory fallback", () => {
     });
     expect(saved).toMatchObject({ ok: true, value: { originalTextTruncated: true } });
     if (saved.ok) {
-      expect(new TextEncoder().encode(saved.value.originalText ?? "").byteLength).toBeLessThanOrEqual(
-        MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES
-      );
+      expect(
+        new TextEncoder().encode(saved.value.originalText ?? "").byteLength
+      ).toBeLessThanOrEqual(MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES);
     }
+    storage.close();
+  });
+
+  it.each([
+    [
+      "dexie",
+      async () => {
+        const storage = new DexieStorage({ databaseName: databaseName() });
+        await storage.open();
+        return storage;
+      }
+    ],
+    ["memory", async () => new MemoryStorage()]
+  ] as const)("normalizes offset timestamps before TTL cleanup in %s", async (_kind, create) => {
+    const storage = await create();
+    await storage.importPreviews.save({
+      ...preview("offset-expiry"),
+      expiresAt: "2026-08-01T08:00:00+08:00"
+    });
+    expect(await storage.importPreviews.get("offset-expiry")).toMatchObject({
+      ok: true,
+      value: { expiresAt: "2026-08-01T00:00:00.000Z" }
+    });
+    expect(await storage.cleanup(new Date("2026-08-01T00:00:00.001Z"))).toMatchObject({
+      ok: true,
+      value: { importPreviews: 1 }
+    });
+    storage.close();
+  });
+
+  it.each([
+    [
+      "dexie",
+      async () => {
+        const storage = new DexieStorage({ databaseName: databaseName() });
+        await storage.open();
+        return storage;
+      }
+    ],
+    ["memory", async () => new MemoryStorage()]
+  ] as const)(
+    "returns structured clone failures rather than rejecting in %s",
+    async (_kind, create) => {
+      const storage = await create();
+      await expect(
+        storage.settings.set({
+          key: "unsafe",
+          value: { callback: () => undefined },
+          updatedAt: "2026-08-01T00:00:00.000Z"
+        })
+      ).resolves.toMatchObject({ ok: false, error: { operation: "settings" } });
+      await expect(
+        storage.providerCache.save({
+          id: "unsafe-cache",
+          providerId: "fake",
+          requestFingerprint: "unsafe",
+          value: { callback: () => undefined },
+          createdAt: "2026-08-01T00:00:00.000Z",
+          expiresAt: "2026-08-02T00:00:00.000Z"
+        })
+      ).resolves.toMatchObject({ ok: false, error: { operation: "providerCache" } });
+      storage.close();
+    }
+  );
+
+  it.each([
+    [
+      "dexie",
+      async () => {
+        const storage = new DexieStorage({ databaseName: databaseName() });
+        await storage.open();
+        return storage;
+      }
+    ],
+    ["memory", async () => new MemoryStorage()]
+  ] as const)(
+    "only commits recovered previews after exact confirmation in %s",
+    async (_kind, create) => {
+      const storage = await create();
+      const confirmation = createTripIssue({
+        code: "CONFIRM",
+        severity: "error",
+        stage: "semantic",
+        messageKey: "test.confirm"
+      });
+      await storage.importPreviews.save({
+        ...preview("recovered"),
+        status: "recovered",
+        repairs: [{ id: "repair-1" }],
+        issues: [confirmation]
+      });
+      for (const decision of [
+        { acceptedRepairIds: [], confirmedIssueIds: [confirmation.id] },
+        { acceptedRepairIds: ["repair-1", "repair-1"], confirmedIssueIds: [confirmation.id] },
+        { acceptedRepairIds: ["repair-1"], confirmedIssueIds: ["unknown"] }
+      ])
+        expect(
+          await storage.workspaces.commitImport({ previewId: "recovered", ...decision })
+        ).toMatchObject({ ok: false, error: { kind: "invalid-preview" } });
+      expect(
+        await storage.workspaces.commitImport({
+          previewId: "recovered",
+          acceptedRepairIds: ["repair-1"],
+          confirmedIssueIds: [confirmation.id]
+        })
+      ).toMatchObject({ ok: true, value: { domain: { trip: { title: "Imported trip" } } } });
+      storage.close();
+    }
+  );
+
+  it.each([
+    [
+      "dexie",
+      async () => {
+        const storage = new DexieStorage({ databaseName: databaseName() });
+        await storage.open();
+        return storage;
+      }
+    ],
+    ["memory", async () => new MemoryStorage()]
+  ] as const)(
+    "requires empty confirmation collections for conformant previews in %s",
+    async (_kind, create) => {
+      const storage = await create();
+      await storage.importPreviews.save(preview("conformant"));
+      expect(
+        await storage.workspaces.commitImport({
+          previewId: "conformant",
+          acceptedRepairIds: ["unexpected"],
+          confirmedIssueIds: []
+        })
+      ).toMatchObject({ ok: false, error: { kind: "invalid-preview" } });
+      storage.close();
+    }
+  );
+
+  it.each([
+    [
+      "dexie",
+      async () => {
+        const storage = new DexieStorage({ databaseName: databaseName() });
+        await storage.open();
+        return storage;
+      }
+    ],
+    ["memory", async () => new MemoryStorage()]
+  ] as const)("rejects direct committed preview writes in %s", async (_kind, create) => {
+    const storage = await create();
+    const forged = { ...preview("forged"), status: "committed" } as unknown as Parameters<
+      typeof storage.importPreviews.save
+    >[0];
+    expect(await storage.importPreviews.save(forged)).toMatchObject({
+      ok: false,
+      error: { operation: "preview.save" }
+    });
+    expect(await storage.importPreviews.get("forged")).toMatchObject({
+      ok: true,
+      value: undefined
+    });
     storage.close();
   });
 
@@ -455,7 +700,13 @@ describe("memory fallback", () => {
       updatedAt: "2026-08-01T00:00:00.000Z"
     });
     await storage.importPreviews.save(preview());
-    expect(await storage.workspaces.commitImport({ previewId: "preview-1" })).toMatchObject({
+    expect(
+      await storage.workspaces.commitImport({
+        previewId: "preview-1",
+        acceptedRepairIds: [],
+        confirmedIssueIds: []
+      })
+    ).toMatchObject({
       ok: false,
       error: { operation: "workspace.commitImport" }
     });
@@ -546,7 +797,11 @@ describe("AutosaveController and lifecycle adapter", () => {
 
   it("maps a failed save to a stable issue while the in-memory workspace remains editable and exportable", async () => {
     const current = record("workspace-1", "Before failure");
-    const failure = { kind: "quota" as const, operation: "workspace.save" as const, message: "full" };
+    const failure = {
+      kind: "quota" as const,
+      operation: "workspace.save" as const,
+      message: "full"
+    };
     const controller = new AutosaveController({
       repository: { save: async () => ({ ok: false as const, error: failure }) },
       getWorkspace: () => current
@@ -576,26 +831,72 @@ describe("AutosaveController and lifecycle adapter", () => {
     expect(exported.json).toContain("Still editable after failure");
   });
 
-  it("does not report saved when a newer change is scheduled during an in-flight save", async () => {
-    let release: ((value: { ok: true; value: WorkspaceRecord }) => void) | undefined;
+  it("fails over a quota-blocked autosave to memory without hiding the durable failure", async () => {
+    const quota = Object.assign(new Error("quota"), { name: "QuotaExceededError" });
+    const backend = await createStorage({
+      databaseName: databaseName(),
+      operationFailureInjector: (operation) => {
+        if (operation === "workspace.save") throw quota;
+      }
+    });
+    let current = record("workspace-1", "Before quota");
+    const statuses: string[] = [];
+    const controller = new AutosaveController({
+      repository: backend.repositories.workspaces,
+      getWorkspace: () => current,
+      durability: () => (backend.kind === "dexie" ? "durable" : "memory"),
+      onStatus: (status) => statuses.push(status)
+    });
+    controller.schedule();
+    expect(await controller.flush()).toMatchObject({
+      ok: false,
+      error: { kind: "quota", operation: "workspace.save" }
+    });
+    expect(backend.kind).toBe("memory");
+    expect(backend.runtimeFailure).toMatchObject({ kind: "quota", operation: "workspace.save" });
+    expect(await backend.repositories.workspaces.get("workspace-1")).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Before quota" } } }
+    });
+    current = record("workspace-1", "Editable after quota");
+    controller.schedule();
+    expect(await controller.flush()).toMatchObject({ ok: true });
+    expect(statuses).toEqual(["saving", "failed", "saving", "unsaved"]);
+    expect(await backend.repositories.workspaces.get("workspace-1")).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Editable after quota" } } }
+    });
+    backend.repositories.close();
+  });
+
+  it("serializes reverse-completing saves so the newest scheduled workspace is durable", async () => {
+    let current = record("workspace-1", "First");
+    const pending: Array<(value: { ok: true; value: WorkspaceRecord }) => void> = [];
+    const persistedTitles: string[] = [];
     const statuses: string[] = [];
     const controller = new AutosaveController({
       repository: {
-        save: () =>
+        save: (workspace) =>
           new Promise((resolve) => {
-            release = resolve;
+            persistedTitles.push(workspace.domain.trip.title);
+            pending.push(resolve);
           })
       },
-      getWorkspace: () => record(),
+      getWorkspace: () => current,
       durability: "durable",
       onStatus: (status) => statuses.push(status)
     });
     controller.schedule();
-    const first = controller.flush();
+    const flush = controller.flush();
+    current = record("workspace-1", "Second");
     controller.schedule();
-    release?.({ ok: true, value: record() });
-    await first;
-    expect(statuses).toEqual(["saving"]);
+    expect(persistedTitles).toEqual(["First"]);
+    pending.shift()?.({ ok: true, value: record("workspace-1", "First") });
+    await vi.waitFor(() => expect(persistedTitles).toEqual(["First", "Second"]));
+    pending.shift()?.({ ok: true, value: record("workspace-1", "Second") });
+    await flush;
+    expect(persistedTitles).toEqual(["First", "Second"]);
+    expect(statuses).toEqual(["saving", "saving", "saved"]);
     controller.dispose();
   });
 });

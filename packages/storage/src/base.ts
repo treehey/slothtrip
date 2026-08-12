@@ -21,17 +21,22 @@ export abstract class BaseStorage implements StorageRepositories {
   protected readonly now: () => Date;
   protected readonly snapshotRetention: number;
   protected readonly failureInjector?: (stage: StorageMutationStage) => void;
+  protected readonly operationFailureInjector?: (operation: StorageOperation) => void;
   private snapshotSequence = 0;
   protected constructor(options: StorageOptions = {}) {
     this.now = options.now ?? (() => new Date());
     this.snapshotRetention = options.snapshotRetention ?? DEFAULT_SNAPSHOT_RETENTION;
     this.failureInjector = options.failureInjector;
+    this.operationFailureInjector = options.operationFailureInjector;
   }
   abstract clearWorkspace(id: string): Promise<StorageResult<void>>;
   abstract cleanup(now?: Date): Promise<StorageResult<StorageCleanupResult>>;
   abstract close(): void;
   protected fail(stage: StorageMutationStage): void {
     this.failureInjector?.(stage);
+  }
+  protected failOperation(operation: StorageOperation): void {
+    this.operationFailureInjector?.(operation);
   }
   protected createWorkspace(
     id: string,
@@ -127,7 +132,8 @@ export function sanitizeStoredImportPreview<
   let high = characters.length;
   while (low < high) {
     const middle = Math.ceil((low + high) / 2);
-    if (encoder.encode(characters.slice(0, middle).join("")).byteLength <= maximumBytes) low = middle;
+    if (encoder.encode(characters.slice(0, middle).join("")).byteLength <= maximumBytes)
+      low = middle;
     else high = middle - 1;
   }
   return {
@@ -135,4 +141,95 @@ export function sanitizeStoredImportPreview<
     originalText: characters.slice(0, low).join(""),
     originalTextTruncated: true
   };
+}
+/** Canonical UTC timestamps make Dexie indexed comparisons agree with in-memory Date parsing. */
+export function normalizeTimestamp(value: string): string {
+  const milliseconds = Date.parse(value);
+  return Number.isNaN(milliseconds) ? value : new Date(milliseconds).toISOString();
+}
+export function normalizeTimestampFields<T>(value: T, fields: readonly string[]): T {
+  const normalized = clone(value) as Record<string, unknown>;
+  for (const field of fields) {
+    const timestamp = normalized[field];
+    if (typeof timestamp === "string") normalized[field] = normalizeTimestamp(timestamp);
+  }
+  return normalized as T;
+}
+export function normalizeTimestampFieldsInPlace(
+  value: Record<string, unknown>,
+  fields: readonly string[]
+): void {
+  for (const field of fields) {
+    const timestamp = value[field];
+    if (typeof timestamp === "string") value[field] = normalizeTimestamp(timestamp);
+  }
+}
+export function validateImportPreviewSaveInput(value: unknown): void {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    throw new StorageException("operation", "preview.save", "Preview input must be an object.");
+  const preview = value as Record<string, unknown>;
+  if (!["blocked", "recovered", "conformant"].includes(preview["status"] as string))
+    throw new StorageException(
+      "operation",
+      "preview.save",
+      "Only blocked, recovered, or conformant previews may be saved."
+    );
+  if (
+    !Array.isArray(preview["repairs"]) ||
+    preview["repairs"].some(
+      (repair) =>
+        typeof repair !== "object" ||
+        repair === null ||
+        typeof (repair as Record<string, unknown>)["id"] !== "string"
+    )
+  )
+    throw new StorageException("operation", "preview.save", "Preview repairs require string ids.");
+}
+export function validateImportCommitDecision(
+  preview: { status: string; repairs: readonly { id: string }[]; issues: readonly TripIssue[] },
+  decision: { acceptedRepairIds: readonly string[]; confirmedIssueIds: readonly string[] }
+): void {
+  if (!Array.isArray(decision.acceptedRepairIds) || !Array.isArray(decision.confirmedIssueIds))
+    throw new StorageException(
+      "invalid-preview",
+      "workspace.commitImport",
+      "Commit decision requires accepted repairs and confirmed issues."
+    );
+  const expectedRepairs = preview.repairs.map((repair) => repair.id);
+  const expectedIssues = preview.issues
+    .filter((issue) => issue.status === "open")
+    .map((issue) => issue.id);
+  if (preview.status === "conformant" && (expectedRepairs.length > 0 || expectedIssues.length > 0))
+    throw new StorageException(
+      "invalid-preview",
+      "workspace.commitImport",
+      "Conformant preview has unresolved input."
+    );
+  assertExactIds(
+    decision.acceptedRepairIds,
+    preview.status === "recovered" ? expectedRepairs : [],
+    "repair"
+  );
+  assertExactIds(
+    decision.confirmedIssueIds,
+    preview.status === "recovered" ? expectedIssues : [],
+    "issue"
+  );
+}
+function assertExactIds(
+  actual: readonly string[],
+  expected: readonly string[],
+  label: string
+): void {
+  if (
+    actual.length !== new Set(actual).size ||
+    expected.length !== new Set(expected).size ||
+    actual.length !== expected.length ||
+    actual.some((id) => !expected.includes(id))
+  )
+    throw new StorageException(
+      "invalid-preview",
+      "workspace.commitImport",
+      `Commit decision must exactly confirm preview ${label} ids.`
+    );
 }
