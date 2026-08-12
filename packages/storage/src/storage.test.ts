@@ -604,16 +604,16 @@ describe("memory fallback", () => {
         messageKey: "test.confirm"
       });
       await storage.importPreviews.save({
-      ...preview("recovered"),
-      status: "recovered",
-      repairs: [
-        {
-          id: "repair-1",
-          code: "TEST_REPAIR",
-          descriptionKey: "test.repair",
-          requiresConfirmation: true
-        }
-      ],
+        ...preview("recovered"),
+        status: "recovered",
+        repairs: [
+          {
+            id: "repair-1",
+            code: "TEST_REPAIR",
+            descriptionKey: "test.repair",
+            requiresConfirmation: true
+          }
+        ],
         issues: [confirmation]
       });
       for (const decision of [
