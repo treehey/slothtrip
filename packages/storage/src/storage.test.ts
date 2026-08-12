@@ -344,6 +344,67 @@ describe("DexieStorage", () => {
     storage.close();
   });
 
+  it("reads a transactionally consistent recent workspace while another connection commits a new pair", async () => {
+    let releaseRecentRead: (() => void) | undefined;
+    const recentReadBlocked = new Promise<void>((resolve) => {
+      releaseRecentRead = resolve;
+    });
+    let signalRecentRead: (() => void) | undefined;
+    const recentRead = new Promise<void>((resolve) => {
+      signalRecentRead = resolve;
+    });
+    let blockRecentRead = false;
+    const name = databaseName();
+    const reader = new DexieStorage({
+      databaseName: name,
+      failureInjector: (stage) => {
+        if (blockRecentRead && stage === "after-recent-setting-read") {
+          blockRecentRead = false;
+          signalRecentRead?.();
+          return recentReadBlocked;
+        }
+      }
+    });
+    const writer = new DexieStorage({ databaseName: name });
+    await reader.open();
+    await writer.open();
+    await reader.workspaces.save(record("workspace-old", "Old recent"));
+    await reader.settings.set({
+      key: "recentWorkspaceId",
+      value: "workspace-old",
+      updatedAt: "2026-08-01T00:00:00.000Z"
+    });
+    await writer.importPreviews.save(preview("new-recent-preview", "New recent"));
+    blockRecentRead = true;
+
+    const firstRead = reader.workspaces.getMostRecent();
+    await recentRead;
+    const committed = Dexie.ignoreTransaction(() =>
+      writer.workspaces.commitImport({
+        previewId: "new-recent-preview",
+        workspaceId: "workspace-new",
+        acceptedRepairIds: [],
+        confirmedIssueIds: []
+      })
+    );
+    releaseRecentRead?.();
+
+    expect(await firstRead).toMatchObject({
+      ok: true,
+      value: { id: "workspace-old", domain: { trip: { title: "Old recent" } } }
+    });
+    expect(await committed).toMatchObject({
+      ok: true,
+      value: { id: "workspace-new", domain: { trip: { title: "New recent" } } }
+    });
+    expect(await Dexie.ignoreTransaction(() => reader.workspaces.getMostRecent())).toMatchObject({
+      ok: true,
+      value: { id: "workspace-new", domain: { trip: { title: "New recent" } } }
+    });
+    reader.close();
+    writer.close();
+  });
+
   it("restores a snapshot after preserving the current workspace, and clears owned snapshots", async () => {
     const storage = new DexieStorage({ databaseName: databaseName(), snapshotRetention: 3 });
     await storage.open();
@@ -405,10 +466,11 @@ describe("DexieStorage", () => {
     const name = databaseName();
     const restorer = new DexieStorage({
       databaseName: name,
-      failureInjector: async (stage) => {
+      failureInjector: (stage) => {
         if (blockRestore && stage === "after-restore-target") {
+          blockRestore = false;
           signalRestoreTarget?.();
-          await restoreBlocked;
+          return restoreBlocked;
         }
       }
     });
@@ -432,7 +494,7 @@ describe("DexieStorage", () => {
 
     const restore = restorer.snapshots.restore("restore-target");
     await restoreTargetRead;
-    const clear = clearer.clearWorkspace("workspace-1");
+    const clear = Dexie.ignoreTransaction(() => clearer.clearWorkspace("workspace-1"));
     await clearStarted;
     releaseRestore?.();
 
@@ -441,8 +503,14 @@ describe("DexieStorage", () => {
       value: { domain: { trip: { title: "Restored" } } }
     });
     expect(await clear).toEqual({ ok: true, value: undefined });
-    expect(await clearer.workspaces.get("workspace-1")).toEqual({ ok: true, value: undefined });
-    expect(await clearer.snapshots.list("workspace-1")).toEqual({ ok: true, value: [] });
+    expect(await Dexie.ignoreTransaction(() => clearer.workspaces.get("workspace-1"))).toEqual({
+      ok: true,
+      value: undefined
+    });
+    expect(await Dexie.ignoreTransaction(() => clearer.snapshots.list("workspace-1"))).toEqual({
+      ok: true,
+      value: []
+    });
     restorer.close();
     clearer.close();
   });
@@ -801,6 +869,87 @@ describe("memory fallback", () => {
     }
   );
 
+  it.each([
+    [
+      "dexie",
+      async () => {
+        const storage = new DexieStorage({ databaseName: databaseName() });
+        await storage.open();
+        return storage;
+      }
+    ],
+    ["memory", async () => new MemoryStorage()]
+  ] as const)(
+    "moves a provider cache primary id between identities in %s",
+    async (_kind, create) => {
+      const storage = await create();
+      await storage.providerCache.save({
+        id: "moved-cache",
+        providerId: "provider-a",
+        requestFingerprint: "request-a",
+        value: { route: "old identity" },
+        createdAt: "2026-08-01T00:00:00.000Z",
+        expiresAt: "2027-08-01T00:00:00.000Z"
+      });
+      await storage.providerCache.save({
+        id: "moved-cache",
+        providerId: "provider-b",
+        requestFingerprint: "request-b",
+        value: { route: "new identity" },
+        createdAt: "2026-08-01T00:01:00.000Z",
+        expiresAt: "2027-08-01T00:00:00.000Z"
+      });
+      expect(await storage.providerCache.get("provider-a", "request-a")).toEqual({
+        ok: true,
+        value: undefined
+      });
+      expect(await storage.providerCache.get("provider-b", "request-b")).toMatchObject({
+        ok: true,
+        value: { id: "moved-cache", value: { route: "new identity" } }
+      });
+      storage.close();
+    }
+  );
+
+  it("hydrates duplicate provider cache input with the same last-save rules", async () => {
+    const storage = new MemoryStorage();
+    expect(
+      storage.hydrateForFailover({
+        workspaces: [],
+        snapshots: [],
+        importPreviews: [],
+        settings: [],
+        providerCache: [
+          {
+            id: "shared-cache",
+            providerId: "provider-a",
+            requestFingerprint: "request-a",
+            value: { route: "old identity" },
+            createdAt: "2026-08-01T00:00:00.000Z",
+            expiresAt: "2027-08-01T00:00:00.000Z"
+          },
+          {
+            id: "shared-cache",
+            providerId: "provider-b",
+            requestFingerprint: "request-b",
+            value: { route: "new identity" },
+            createdAt: "2026-08-01T00:01:00.000Z",
+            expiresAt: "2027-08-01T00:00:00.000Z"
+          }
+        ]
+      })
+    ).toEqual({ ok: true, value: undefined });
+    expect(await storage.providerCache.get("provider-a", "request-a")).toEqual({
+      ok: true,
+      value: undefined
+    });
+    expect(await storage.providerCache.get("provider-b", "request-b")).toMatchObject({
+      ok: true,
+      value: { id: "shared-cache", value: { route: "new identity" } }
+    });
+    storage.close();
+  });
+
   it("serializes concurrent Dexie provider cache saves around the unique compound identity", async () => {
     let releaseFirst: (() => void) | undefined;
     const firstLookupBlocked = new Promise<void>((resolve) => {
@@ -818,11 +967,11 @@ describe("memory fallback", () => {
     const name = databaseName();
     const first = new DexieStorage({
       databaseName: name,
-      failureInjector: async (stage) => {
+      failureInjector: (stage) => {
         if (blockFirst && stage === "after-provider-cache-lookup") {
           blockFirst = false;
           signalFirstLookup?.();
-          await firstLookupBlocked;
+          return firstLookupBlocked;
         }
       }
     });
@@ -844,26 +993,32 @@ describe("memory fallback", () => {
       expiresAt: "2027-08-01T00:00:00.000Z"
     });
     await firstLookup;
-    const secondSave = second.providerCache.save({
-      id: "cache-second",
-      providerId: "fake",
-      requestFingerprint: "same-request",
-      value: { route: "second" },
-      createdAt: "2026-08-01T00:01:00.000Z",
-      expiresAt: "2027-08-01T00:00:00.000Z"
-    });
+    const secondSave = Dexie.ignoreTransaction(() =>
+      second.providerCache.save({
+        id: "cache-second",
+        providerId: "fake",
+        requestFingerprint: "same-request",
+        value: { route: "second" },
+        createdAt: "2026-08-01T00:01:00.000Z",
+        expiresAt: "2027-08-01T00:00:00.000Z"
+      })
+    );
     await secondStarted;
     releaseFirst?.();
 
     expect(await firstSave).toMatchObject({ ok: true });
     expect(await secondSave).toMatchObject({ ok: true });
     expect(
-      await first.database.providerCache
-        .where("[providerId+requestFingerprint]")
-        .equals(["fake", "same-request"])
-        .toArray()
+      await Dexie.ignoreTransaction(() =>
+        first.database.providerCache
+          .where("[providerId+requestFingerprint]")
+          .equals(["fake", "same-request"])
+          .toArray()
+      )
     ).toEqual([expect.objectContaining({ id: "cache-second", value: { route: "second" } })]);
-    expect(await second.providerCache.get("fake", "same-request")).toMatchObject({
+    expect(
+      await Dexie.ignoreTransaction(() => second.providerCache.get("fake", "same-request"))
+    ).toMatchObject({
       ok: true,
       value: { id: "cache-second", value: { route: "second" } }
     });
@@ -889,10 +1044,11 @@ describe("memory fallback", () => {
     const reader = new DexieStorage({
       databaseName: name,
       now: () => new Date("2026-08-02T00:00:00.000Z"),
-      failureInjector: async (stage) => {
+      failureInjector: (stage) => {
         if (blockExpiredRead && stage === "after-provider-cache-read") {
+          blockExpiredRead = false;
           signalExpiredRead?.();
-          await expiredReadBlocked;
+          return expiredReadBlocked;
         }
       }
     });
@@ -916,20 +1072,24 @@ describe("memory fallback", () => {
 
     const staleRead = reader.providerCache.get("fake", "same-request");
     await expiredRead;
-    const replacementSave = replacement.providerCache.save({
-      id: "shared-cache-id",
-      providerId: "fake",
-      requestFingerprint: "same-request",
-      value: { route: "fresh" },
-      createdAt: "2026-08-02T00:00:00.000Z",
-      expiresAt: "2027-08-01T00:00:00.000Z"
-    });
+    const replacementSave = Dexie.ignoreTransaction(() =>
+      replacement.providerCache.save({
+        id: "shared-cache-id",
+        providerId: "fake",
+        requestFingerprint: "same-request",
+        value: { route: "fresh" },
+        createdAt: "2026-08-02T00:00:00.000Z",
+        expiresAt: "2027-08-01T00:00:00.000Z"
+      })
+    );
     await replacementStarted;
     releaseExpiredRead?.();
 
     expect(await staleRead).toEqual({ ok: true, value: undefined });
     expect(await replacementSave).toMatchObject({ ok: true });
-    expect(await replacement.providerCache.get("fake", "same-request")).toMatchObject({
+    expect(
+      await Dexie.ignoreTransaction(() => replacement.providerCache.get("fake", "same-request"))
+    ).toMatchObject({
       ok: true,
       value: { id: "shared-cache-id", value: { route: "fresh" } }
     });
@@ -968,6 +1128,226 @@ describe("memory fallback", () => {
       value: [{ id: "two-only" }]
     });
     storage.close();
+  });
+
+  it.each([
+    [
+      "dexie with zero retention",
+      0,
+      async (snapshotRetention: number) => {
+        const storage = new DexieStorage({ databaseName: databaseName(), snapshotRetention });
+        await storage.open();
+        return storage;
+      }
+    ],
+    [
+      "memory with zero retention",
+      0,
+      async (snapshotRetention: number) => new MemoryStorage({ snapshotRetention })
+    ],
+    [
+      "dexie with negative retention",
+      -2,
+      async (snapshotRetention: number) => {
+        const storage = new DexieStorage({ databaseName: databaseName(), snapshotRetention });
+        await storage.open();
+        return storage;
+      }
+    ],
+    [
+      "memory with negative retention",
+      -2,
+      async (snapshotRetention: number) => new MemoryStorage({ snapshotRetention })
+    ]
+  ] as const)("clamps %s and preserves an import snapshot", async (_kind, retention, create) => {
+    const storage = await create(retention);
+    expect(await storage.workspaces.save(record())).toMatchObject({ ok: true });
+    expect(await storage.importPreviews.save(preview("retention-preview"))).toMatchObject({
+      ok: true
+    });
+    expect(
+      await storage.workspaces.commitImport({
+        previewId: "retention-preview",
+        workspaceId: "workspace-1",
+        acceptedRepairIds: [],
+        confirmedIssueIds: []
+      })
+    ).toMatchObject({ ok: true });
+    const snapshots = await storage.snapshots.list("workspace-1");
+    expect(snapshots).toMatchObject({
+      ok: true,
+      value: [expect.objectContaining({ kind: "before_import" })]
+    });
+    if (snapshots.ok) expect(snapshots.value).toHaveLength(1);
+    storage.close();
+  });
+
+  it.each([
+    [
+      "dexie",
+      async () => {
+        const storage = new DexieStorage({ databaseName: databaseName(), snapshotRetention: 1 });
+        await storage.open();
+        return storage;
+      }
+    ],
+    ["memory", async () => new MemoryStorage({ snapshotRetention: 1 })]
+  ] as const)(
+    "retains the highest id when snapshot timestamps tie in %s",
+    async (_kind, create) => {
+      const storage = await create();
+      for (const id of ["snapshot-z-created-first", "snapshot-a-created-second"])
+        expect(
+          await storage.snapshots.create({
+            id,
+            workspaceId: "workspace-1",
+            kind: "manual",
+            createdAt: "2026-08-01T00:00:00.000Z",
+            domain: workspace(id)
+          })
+        ).toMatchObject({ ok: true });
+      expect(await storage.snapshots.list("workspace-1")).toMatchObject({
+        ok: true,
+        value: [{ id: "snapshot-z-created-first" }]
+      });
+      storage.close();
+    }
+  );
+
+  it("uses code-unit snapshot ordering across Dexie and Memory despite reverse Unicode insertion", async () => {
+    const composed = "snapshot-\u00e9";
+    const decomposed = "snapshot-e\u0301";
+    const dexie = new DexieStorage({ databaseName: databaseName(), snapshotRetention: 1 });
+    await dexie.open();
+    const memory = new MemoryStorage({ snapshotRetention: 1 });
+    const save = async (storage: DexieStorage | MemoryStorage, id: string) =>
+      storage.snapshots.create({
+        id,
+        workspaceId: "workspace-1",
+        kind: "manual",
+        createdAt: "2026-08-01T00:00:00.000Z",
+        domain: workspace(id)
+      });
+
+    // These are visually similar but unequal strings; use inverse insertion orders on purpose.
+    await save(dexie, composed);
+    await save(dexie, decomposed);
+    await save(memory, decomposed);
+    await save(memory, composed);
+
+    const expected = { ok: true, value: [{ id: composed }] };
+    expect(await dexie.snapshots.list("workspace-1")).toMatchObject(expected);
+    expect(await memory.snapshots.list("workspace-1")).toMatchObject(expected);
+    dexie.close();
+    memory.close();
+  });
+
+  it.each([
+    [
+      "dexie",
+      async () => {
+        const storage = new DexieStorage({ databaseName: databaseName() });
+        await storage.open();
+        return storage;
+      }
+    ],
+    ["memory", async () => new MemoryStorage()]
+  ] as const)("keeps committed previews terminal in %s", async (_kind, create) => {
+    const storage = await create();
+    const stalePreview = preview("terminal-preview", "Committed candidate");
+    expect(await storage.workspaces.save(record())).toMatchObject({ ok: true });
+    expect(await storage.importPreviews.save(stalePreview)).toMatchObject({ ok: true });
+    expect(
+      await storage.workspaces.commitImport({
+        previewId: "terminal-preview",
+        acceptedRepairIds: [],
+        confirmedIssueIds: []
+      })
+    ).toMatchObject({ ok: true });
+
+    expect(await storage.importPreviews.save(stalePreview)).toMatchObject({
+      ok: false,
+      error: { kind: "operation", operation: "preview.save" }
+    });
+    expect(await storage.importPreviews.get("terminal-preview")).toMatchObject({
+      ok: true,
+      value: { status: "committed" }
+    });
+    expect(
+      await storage.workspaces.commitImport({
+        previewId: "terminal-preview",
+        acceptedRepairIds: [],
+        confirmedIssueIds: []
+      })
+    ).toMatchObject({ ok: false });
+    storage.close();
+  });
+
+  it("preserves tied snapshot list order through Dexie-to-Memory failover", async () => {
+    let failList = false;
+    const backend = await createStorage({
+      databaseName: databaseName(),
+      operationFailureInjector: (operation) => {
+        if (failList && operation === "snapshot.list")
+          throw Object.assign(new Error("database closed"), { name: "DatabaseClosedError" });
+      }
+    });
+    for (const id of ["snapshot-z-created-first", "snapshot-a-created-second"])
+      expect(
+        await backend.repositories.snapshots.create({
+          id,
+          workspaceId: "workspace-1",
+          kind: "manual",
+          createdAt: "2026-08-01T00:00:00.000Z",
+          domain: workspace(id)
+        })
+      ).toMatchObject({ ok: true });
+    const durableList = await backend.repositories.snapshots.list("workspace-1");
+    expect(durableList).toMatchObject({
+      ok: true,
+      value: [{ id: "snapshot-z-created-first" }, { id: "snapshot-a-created-second" }]
+    });
+
+    failList = true;
+    expect(await backend.repositories.snapshots.list("workspace-1")).toMatchObject({
+      ok: false,
+      error: { kind: "unavailable", operation: "snapshot.list" }
+    });
+    expect(backend.kind).toBe("memory");
+    expect(await backend.repositories.snapshots.list("workspace-1")).toEqual(durableList);
+    backend.repositories.close();
+  });
+
+  it("keeps code-unit Unicode snapshot list order through journal failover", async () => {
+    const composed = "snapshot-\u00e9";
+    const decomposed = "snapshot-e\u0301";
+    let failExport = false;
+    const backend = await createStorage({
+      databaseName: databaseName(),
+      snapshotRetention: 2,
+      failoverSnapshotFailureInjector: () => {
+        if (failExport)
+          throw Object.assign(new Error("database closed"), { name: "DatabaseClosedError" });
+      }
+    });
+    const save = (id: string) =>
+      backend.repositories.snapshots.create({
+        id,
+        workspaceId: "workspace-1",
+        kind: "manual",
+        createdAt: "2026-08-01T00:00:00.000Z",
+        domain: workspace(id)
+      });
+    // The second write forces failover; journal replay must not fall back to insertion order.
+    expect(await save(composed)).toMatchObject({ ok: true });
+    failExport = true;
+    expect(await save(decomposed)).toMatchObject({ ok: true });
+    expect(backend.kind).toBe("memory");
+    expect(await backend.repositories.snapshots.list("workspace-1")).toMatchObject({
+      ok: true,
+      value: [{ id: composed }, { id: decomposed }]
+    });
+    backend.repositories.close();
   });
 
   it.each([
@@ -1602,6 +1982,58 @@ describe("AutosaveController and lifecycle adapter", () => {
     backend.repositories.close();
   });
 
+  it("keeps post-import snapshot retention identical when journal failover follows an unavailable export", async () => {
+    let failExport = false;
+    const name = databaseName();
+    const backend = await createStorage({
+      databaseName: name,
+      snapshotRetention: 1,
+      now: () => new Date("2026-08-01T00:00:00.000Z"),
+      snapshotIdFactory: () => "import",
+      failoverSnapshotFailureInjector: () => {
+        if (failExport)
+          throw Object.assign(new Error("database closed"), { name: "DatabaseClosedError" });
+      }
+    });
+    expect(await backend.repositories.workspaces.save(record())).toMatchObject({ ok: true });
+    expect(
+      await backend.repositories.snapshots.create({
+        id: "snapshot:workspace-1:0-manual",
+        workspaceId: "workspace-1",
+        kind: "manual",
+        createdAt: "2026-08-01T00:00:00.000Z",
+        domain: workspace("Manual snapshot")
+      })
+    ).toMatchObject({ ok: true });
+    expect(
+      await backend.repositories.importPreviews.save(preview("journal-retention"))
+    ).toMatchObject({
+      ok: true
+    });
+
+    failExport = true;
+    expect(
+      await backend.repositories.workspaces.commitImport({
+        previewId: "journal-retention",
+        workspaceId: "workspace-1",
+        acceptedRepairIds: [],
+        confirmedIssueIds: []
+      })
+    ).toMatchObject({ ok: true });
+    expect(backend.kind).toBe("memory");
+
+    const durable = new DexieStorage({ databaseName: name, snapshotRetention: 1 });
+    await durable.open();
+    const durableSnapshots = await durable.snapshots.list("workspace-1");
+    expect(durableSnapshots).toMatchObject({
+      ok: true,
+      value: [{ id: "snapshot:workspace-1:import", kind: "before_import" }]
+    });
+    expect(await backend.repositories.snapshots.list("workspace-1")).toEqual(durableSnapshots);
+    durable.close();
+    backend.repositories.close();
+  });
+
   it("replays a durable workspace save onto the warm shadow when its post-commit export is unavailable", async () => {
     let failExport = false;
     const backend = await createStorage({
@@ -1661,6 +2093,46 @@ describe("AutosaveController and lifecycle adapter", () => {
     expect(backend.fallbackError).toBeUndefined();
     expect(await backend.repositories.workspaces.get("workspace-a")).toEqual(first);
     expect(await backend.repositories.workspaces.get("workspace-b")).toEqual(second);
+    backend.repositories.close();
+  });
+
+  it("preserves provider cache primary-id moves through journal failover", async () => {
+    let failExport = false;
+    const backend = await createStorage({
+      databaseName: databaseName(),
+      failoverSnapshotFailureInjector: () => {
+        if (failExport)
+          throw Object.assign(new Error("database closed"), { name: "DatabaseClosedError" });
+      }
+    });
+    await backend.repositories.providerCache.save({
+      id: "moved-cache",
+      providerId: "provider-a",
+      requestFingerprint: "request-a",
+      value: { route: "old identity" },
+      createdAt: "2026-08-01T00:00:00.000Z",
+      expiresAt: "2027-08-01T00:00:00.000Z"
+    });
+    failExport = true;
+    expect(
+      await backend.repositories.providerCache.save({
+        id: "moved-cache",
+        providerId: "provider-b",
+        requestFingerprint: "request-b",
+        value: { route: "new identity" },
+        createdAt: "2026-08-01T00:01:00.000Z",
+        expiresAt: "2027-08-01T00:00:00.000Z"
+      })
+    ).toMatchObject({ ok: true });
+    expect(backend.kind).toBe("memory");
+    expect(await backend.repositories.providerCache.get("provider-a", "request-a")).toEqual({
+      ok: true,
+      value: undefined
+    });
+    expect(await backend.repositories.providerCache.get("provider-b", "request-b")).toMatchObject({
+      ok: true,
+      value: { id: "moved-cache", value: { route: "new identity" } }
+    });
     backend.repositories.close();
   });
 
@@ -1767,6 +2239,65 @@ describe("AutosaveController and lifecycle adapter", () => {
       value: [
         expect.objectContaining({ kind: "before_import" }),
         expect.objectContaining({ kind: "before_import" })
+      ]
+    });
+    backend.repositories.close();
+  });
+
+  it("rolls generated snapshots back when the second journal replay fails", async () => {
+    let exportMode: "ok" | "operation" | "unavailable" = "ok";
+    let replayFailuresEnabled = false;
+    let createReplays = 0;
+    let failRead = false;
+    const backend = await createStorage({
+      databaseName: databaseName(),
+      failureInjector: (stage) => {
+        if (replayFailuresEnabled && stage === "before-create-retention") {
+          createReplays += 1;
+          if (createReplays === 2) throw new Error("second replay fails");
+        }
+      },
+      failoverSnapshotFailureInjector: () => {
+        if (exportMode === "operation") throw new Error("temporary snapshot export failure");
+        if (exportMode === "unavailable") {
+          replayFailuresEnabled = true;
+          throw Object.assign(new Error("database closed"), { name: "DatabaseClosedError" });
+        }
+      },
+      operationFailureInjector: (operation) => {
+        if (failRead && operation === "workspace.get")
+          throw Object.assign(new Error("database closed"), { name: "DatabaseClosedError" });
+      }
+    });
+    exportMode = "operation";
+    await backend.repositories.snapshots.create({
+      id: "journal-snapshot-a",
+      workspaceId: "workspace-1",
+      kind: "manual",
+      createdAt: "2026-08-01T00:00:00.000Z",
+      domain: workspace("A")
+    });
+    exportMode = "unavailable";
+    await backend.repositories.snapshots.create({
+      id: "journal-snapshot-b",
+      workspaceId: "workspace-1",
+      kind: "manual",
+      createdAt: "2026-08-01T00:00:01.000Z",
+      domain: workspace("B")
+    });
+    expect(backend.kind).toBe("dexie");
+    const shadow = (backend as unknown as { memory: MemoryStorage }).memory;
+    expect(await shadow.snapshots.list("workspace-1")).toEqual({ ok: true, value: [] });
+
+    replayFailuresEnabled = false;
+    failRead = true;
+    await backend.repositories.workspaces.get("workspace-1");
+    expect(backend.kind).toBe("memory");
+    expect(await backend.repositories.snapshots.list("workspace-1")).toMatchObject({
+      ok: true,
+      value: [
+        expect.objectContaining({ id: "journal-snapshot-b" }),
+        expect.objectContaining({ id: "journal-snapshot-a" })
       ]
     });
     backend.repositories.close();
@@ -1939,16 +2470,65 @@ describe("AutosaveController and lifecycle adapter", () => {
     backend.repositories.close();
   });
 
-  it("falls back to memory immediately when initial shadow export reports durable unavailability", async () => {
+  it("retries a transient initial unavailable shadow export before retaining durable state", async () => {
+    let exportAttempts = 0;
+    const name = databaseName();
+    const durable = new DexieStorage({ databaseName: name });
+    await durable.open();
+    await durable.workspaces.save(record("workspace-1", "Persisted before retry"));
+    durable.close();
+
     const backend = await createStorage({
-      databaseName: databaseName(),
+      databaseName: name,
       failoverSnapshotFailureInjector: () => {
-        throw Object.assign(new Error("database closed"), { name: "DatabaseClosedError" });
+        exportAttempts += 1;
+        if (exportAttempts === 1)
+          throw Object.assign(new Error("database closed"), { name: "DatabaseClosedError" });
       }
     });
-    expect(backend.kind).toBe("memory");
-    expect(backend.unavailableReason).toMatchObject({ kind: "unavailable", operation: "open" });
-    expect(backend.fallbackReady).toBeUndefined();
+    expect(exportAttempts).toBe(2);
+    expect(backend.kind).toBe("dexie");
+    expect(await backend.repositories.workspaces.get("workspace-1")).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Persisted before retry" } } }
+    });
+    backend.repositories.close();
+  });
+
+  it("keeps Dexie readable after consecutive initial unavailable shadow exports and recovers safety", async () => {
+    let exportAttempts = 0;
+    let failSnapshot = true;
+    const name = databaseName();
+    const durable = new DexieStorage({ databaseName: name });
+    await durable.open();
+    await durable.workspaces.save(record("workspace-1", "Persisted through export failures"));
+    durable.close();
+
+    const backend = await createStorage({
+      databaseName: name,
+      failoverSnapshotFailureInjector: () => {
+        exportAttempts += 1;
+        if (failSnapshot)
+          throw Object.assign(new Error("database closed"), { name: "DatabaseClosedError" });
+      }
+    });
+    expect(exportAttempts).toBe(2);
+    expect(backend.kind).toBe("dexie");
+    expect(backend.fallbackReady).toBe(false);
+    expect(backend.fallbackError).toMatchObject({ kind: "unavailable", operation: "open" });
+    expect(await backend.repositories.workspaces.get("workspace-1")).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Persisted through export failures" } } }
+    });
+
+    failSnapshot = false;
+    expect(
+      await backend.repositories.workspaces.save(
+        record("workspace-1", "Resynchronized after retry")
+      )
+    ).toMatchObject({ ok: true });
+    expect(backend.fallbackReady).toBe(true);
+    expect(backend.fallbackError).toBeUndefined();
     backend.repositories.close();
   });
 

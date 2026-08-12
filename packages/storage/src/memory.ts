@@ -4,6 +4,8 @@ import {
   cacheId,
   clone,
   cloneOptional,
+  compareSnapshotsNewestFirst,
+  compareSnapshotsForRetention,
   normalizeTimestampFields,
   ok,
   sanitizeStoredImportPreview,
@@ -50,6 +52,14 @@ const copy = (state: MemoryState): MemoryState => ({
   settings: new Map([...state.settings].map(([key, value]) => [key, clone(value)]))
 });
 
+/** Enforces both the opaque primary id and provider/request identity as unique cache keys. */
+function putProviderCache(state: MemoryState, entry: ProviderCacheRecord): void {
+  const identity = cacheId(entry.providerId, entry.requestFingerprint);
+  for (const [key, existing] of state.providerCache)
+    if (existing.id === entry.id || key === identity) state.providerCache.delete(key);
+  state.providerCache.set(identity, entry);
+}
+
 /** In-memory implementation for unavailable IndexedDB and deterministic repository contract tests. */
 export class MemoryStorage extends BaseStorage {
   private state = empty();
@@ -93,7 +103,7 @@ export class MemoryStorage extends BaseStorage {
         clone(
           [...this.state.snapshots.values()]
             .filter((item) => item.workspaceId === workspaceId)
-            .sort((left, right) => right.createdAt.localeCompare(left.createdAt))
+            .sort(compareSnapshotsNewestFirst)
         )
       ),
     restore: async (snapshotId: string) =>
@@ -131,7 +141,15 @@ export class MemoryStorage extends BaseStorage {
           sanitizeStoredImportPreview(preview, MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES),
           ["createdAt", "expiresAt"]
         );
-        this.state.importPreviews.set(saved.id, saved);
+        const transaction = copy(this.state);
+        if (transaction.importPreviews.get(saved.id)?.status === "committed")
+          throw new StorageException(
+            "operation",
+            "preview.save",
+            "Committed previews are terminal and cannot be overwritten."
+          );
+        transaction.importPreviews.set(saved.id, saved);
+        this.state = transaction;
         return clone(saved);
       })
   };
@@ -150,7 +168,9 @@ export class MemoryStorage extends BaseStorage {
     save: async (entry: ProviderCacheRecord) =>
       this.result("providerCache", async () => {
         const saved = normalizeTimestampFields(entry, ["createdAt", "expiresAt"]);
-        this.state.providerCache.set(cacheId(saved.providerId, saved.requestFingerprint), saved);
+        const transaction = copy(this.state);
+        putProviderCache(transaction, saved);
+        this.state = transaction;
         return clone(saved);
       })
   };
@@ -202,14 +222,11 @@ export class MemoryStorage extends BaseStorage {
         workspaces: new Map(records.workspaces.map((item) => [item.id, clone(item)])),
         snapshots: new Map(records.snapshots.map((item) => [item.id, clone(item)])),
         importPreviews: new Map(records.importPreviews.map((item) => [item.id, clone(item)])),
-        providerCache: new Map(
-          records.providerCache.map((item) => [
-            cacheId(item.providerId, item.requestFingerprint),
-            clone(item)
-          ])
-        ),
+        providerCache: new Map(),
         settings: new Map(records.settings.map((item) => [item.key, clone(item)]))
       };
+      // Last item wins for either duplicated id or identity, matching sequential save semantics.
+      for (const item of records.providerCache) putProviderCache(state, clone(item));
       this.state = state;
       return ok(undefined);
     } catch (error) {
@@ -303,7 +320,7 @@ export class MemoryStorage extends BaseStorage {
     )) {
       const snapshots = [...state.snapshots.values()]
         .filter((snapshot) => snapshot.workspaceId === workspaceId)
-        .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+        .sort(compareSnapshotsForRetention);
       for (const snapshot of snapshots.slice(
         0,
         Math.max(0, snapshots.length - this.snapshotRetention)

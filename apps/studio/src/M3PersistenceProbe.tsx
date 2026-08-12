@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceDocument } from "@slothtrip/core";
 import { createStorage, type WorkspaceRecord } from "@slothtrip/storage";
+import { probeSaveMessage } from "./M3PersistenceProbeState.js";
 
 const PROBE_WORKSPACE_ID = "m3-refresh-probe";
 
@@ -59,8 +60,9 @@ export function M3PersistenceProbe({ databaseName }: { databaseName: string }) {
           );
         } else {
           const saved = await backend.repositories.workspaces.save(probeWorkspace());
-          if (saved.ok) createdDuringThisMount.current = true;
-          if (active) setMessage(saved.ok ? "saved M3 Refresh Probe" : "storage failed");
+          const saveMessage = probeSaveMessage(saved.ok, backend.kind);
+          if (saveMessage === "saved M3 Refresh Probe") createdDuringThisMount.current = true;
+          if (active) setMessage(saveMessage);
         }
       } catch {
         if (active) setMessage("storage failed");

@@ -379,16 +379,17 @@ export async function createStorage(options: StorageFactoryOptions = {}): Promis
   const opened = await dexie.open();
   if (opened.ok) {
     const memory = new MemoryStorage(memoryOptions(options));
-    const exported = await dexie.exportForFailover();
+    let exported = await dexie.exportForFailover();
+    // A first quota/unavailable export can be transient; retry before hiding readable durable data.
+    if (!exported.ok && (exported.error.kind === "quota" || exported.error.kind === "unavailable"))
+      exported = await dexie.exportForFailover();
     if (exported.ok) {
       const hydrated = memory.hydrateForFailover(exported.value);
       if (hydrated.ok) return new RuntimeFailoverBackend(dexie, memory, { ready: true });
       return new RuntimeFailoverBackend(dexie, memory, { ready: false, error: hydrated.error });
     }
-    if (exported.error.kind === "quota" || exported.error.kind === "unavailable") {
-      dexie.close();
-      return { kind: "memory", repositories: memory, unavailableReason: exported.error };
-    }
+    // An export failure does not prove individual durable repository reads are unavailable.
+    // Keep Dexie readable and refuse stale-memory failover until a later resynchronization succeeds.
     return new RuntimeFailoverBackend(dexie, memory, { ready: false, error: exported.error });
   }
   dexie.close();

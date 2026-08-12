@@ -25,6 +25,26 @@ interface ActiveMutationTrace {
   snapshotIndex: number;
 }
 
+/** Locale-independent UTF-16 order: unlike localeCompare(), unequal opaque IDs never tie. */
+function compareCodeUnits(left: string, right: string): number {
+  return left === right ? 0 : left < right ? -1 : 1;
+}
+
+/** Orders oldest first; trimming removes from the front and therefore retains the newest, highest-id tie. */
+export function compareSnapshotsForRetention(left: SnapshotRecord, right: SnapshotRecord): number {
+  return compareCodeUnits(left.createdAt, right.createdAt) || compareCodeUnits(left.id, right.id);
+}
+
+/** Public snapshot lists expose the same total order, newest first, that retention keeps. */
+export function compareSnapshotsNewestFirst(left: SnapshotRecord, right: SnapshotRecord): number {
+  return compareSnapshotsForRetention(right, left);
+}
+
+function normalizeSnapshotRetention(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value)) return DEFAULT_SNAPSHOT_RETENTION;
+  return Math.max(1, Math.floor(value));
+}
+
 function defaultSnapshotId(): string {
   if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
   if (typeof globalThis.crypto?.getRandomValues === "function") {
@@ -57,7 +77,7 @@ export abstract class BaseStorage implements StorageRepositories {
     const clock = options.now ?? (() => new Date());
     this.now = () => this.nextMutationTimestamp(clock);
     this.snapshotIdFactory = options.snapshotIdFactory ?? defaultSnapshotId;
-    this.snapshotRetention = options.snapshotRetention ?? DEFAULT_SNAPSHOT_RETENTION;
+    this.snapshotRetention = normalizeSnapshotRetention(options.snapshotRetention);
     this.failureInjector = options.failureInjector;
     this.operationFailureInjector = options.operationFailureInjector;
     this.failoverSnapshotFailureInjector = options.failoverSnapshotFailureInjector;

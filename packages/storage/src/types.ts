@@ -162,6 +162,7 @@ export type StorageMutationStage =
   | "before-create-retention"
   | "before-restore-retention"
   | "after-restore-target"
+  | "after-recent-setting-read"
   | "after-provider-cache-read"
   | "after-provider-cache-lookup";
 export interface StorageOptions {
@@ -169,6 +170,7 @@ export interface StorageOptions {
   now?: () => Date;
   /** Creates globally unique snapshot ids. Production uses secure UUID generation by default. */
   snapshotIdFactory?: () => string;
+  /** Per-workspace cap; non-finite or below-one values are normalized to at least one snapshot. */
   snapshotRetention?: number;
   failureInjector?: (stage: StorageMutationStage) => void | Promise<void>;
   operationFailureInjector?: (operation: StorageOperation) => void | Promise<void>;
