@@ -320,7 +320,7 @@ describe("DexieStorage", () => {
 
     expect(await storage.snapshots.restore("restore-target")).toMatchObject({
       ok: false,
-      error: { operation: "snapshot.create" }
+      error: { operation: "snapshot.restore" }
     });
     expect(await storage.workspaces.get("workspace-1")).toMatchObject({
       ok: true,
@@ -604,9 +604,16 @@ describe("memory fallback", () => {
         messageKey: "test.confirm"
       });
       await storage.importPreviews.save({
-        ...preview("recovered"),
-        status: "recovered",
-        repairs: [{ id: "repair-1" }],
+      ...preview("recovered"),
+      status: "recovered",
+      repairs: [
+        {
+          id: "repair-1",
+          code: "TEST_REPAIR",
+          descriptionKey: "test.repair",
+          requiresConfirmation: true
+        }
+      ],
         issues: [confirmation]
       });
       for (const decision of [
@@ -772,10 +779,46 @@ describe("AutosaveController and lifecycle adapter", () => {
     document.visibilityState = "hidden";
     controller.schedule();
     listeners.get("visibilitychange")?.(new Event("visibilitychange"));
-    await Promise.resolve();
-    expect(statuses).toEqual(["saving", "failed", "saving", "failed"]);
+    await vi.waitFor(() => expect(statuses).toEqual(["saving", "failed", "saving", "failed"]));
     lifecycle.dispose();
     expect(listeners.size).toBe(0);
+  });
+
+  it("runs a newer explicit flush requested while a failed drain is still settling", async () => {
+    const statuses: string[] = [];
+    const failure = {
+      kind: "quota" as const,
+      operation: "workspace.save" as const,
+      message: "full"
+    };
+    let calls = 0;
+    const controllerRef: { current?: AutosaveController } = {};
+    const controller = new AutosaveController({
+      repository: {
+        save: async (saved) => {
+          calls += 1;
+          return calls === 1
+            ? { ok: false as const, error: failure }
+            : { ok: true as const, value: saved };
+        }
+      },
+      getWorkspace: () => record(),
+      durability: "durable",
+      onStatus: (status) => {
+        statuses.push(status);
+        if (status === "failed") {
+          controllerRef.current?.schedule();
+          void controllerRef.current?.flush();
+        }
+      }
+    });
+    controllerRef.current = controller;
+    controller.schedule();
+
+    expect(await controller.flush()).toMatchObject({ ok: false, error: failure });
+    await vi.waitFor(() => expect(statuses).toEqual(["saving", "failed", "saving", "saved"]));
+    expect(calls).toBe(2);
+    controller.dispose();
   });
 
   it("never labels a memory fallback write as durable saved", async () => {
@@ -865,6 +908,29 @@ describe("AutosaveController and lifecycle adapter", () => {
     expect(await backend.repositories.workspaces.get("workspace-1")).toMatchObject({
       ok: true,
       value: { domain: { trip: { title: "Editable after quota" } } }
+    });
+    backend.repositories.close();
+  });
+
+  it("fails over when IndexedDB becomes unavailable during a workspace save", async () => {
+    const unavailable = Object.assign(new Error("database closed"), {
+      name: "DatabaseClosedError"
+    });
+    const backend = await createStorage({
+      databaseName: databaseName(),
+      operationFailureInjector: (operation) => {
+        if (operation === "workspace.save") throw unavailable;
+      }
+    });
+
+    expect(await backend.repositories.workspaces.save(record())).toMatchObject({
+      ok: false,
+      error: { kind: "unavailable", operation: "workspace.save" }
+    });
+    expect(backend.kind).toBe("memory");
+    expect(await backend.repositories.workspaces.get("workspace-1")).toMatchObject({
+      ok: true,
+      value: { id: "workspace-1" }
     });
     backend.repositories.close();
   });

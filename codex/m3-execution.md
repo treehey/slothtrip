@@ -1,10 +1,10 @@
 # M3 本地持久化执行记录
 
-> 状态：候选 `f66da8a` 经独立门禁发现回归，修复待复验
+> 状态：M3 实现与返工已通过独立功能门禁，待固定最终修复提交
 >
 > 分支：`codex/m3-local-storage`
 >
-> 基线：`7b8942f`（M2 已通过）；候选：`f66da8a`
+> 基线：`7b8942f`（M2 已通过）；候选链：`f66da8a` → `778e283`
 
 ## 决策记录
 
@@ -27,14 +27,12 @@
 
 | 命令                                                          | 结果                                                                                   |
 | ------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `pnpm.cmd --filter @slothtrip/storage typecheck`              | PASS                                                                                   |
-| `pnpm.cmd test:unit -- packages/storage/src/storage.test.ts`  | 历史 PASS：14 files / 113 tests（在后续候选修订前；Vitest include 会同时执行全量单测） |
-| `pnpm.cmd --filter @slothtrip/studio typecheck`               | PASS                                                                                   |
-| `pnpm.cmd --filter @slothtrip/studio build`                   | 历史 PASS（在 StrictMode/候选修订前）                                                  |
-| `pnpm.cmd exec playwright test apps/studio/e2e/smoke.spec.ts` | 历史 PASS：2 tests，包括刷新恢复（在 StrictMode/候选修订前）                           |
-| `pnpm.cmd lint`                                               | PASS                                                                                   |
-| `pnpm.cmd typecheck`                                          | PASS：全部 8 个可构建 workspace（候选修订前；storage 与 studio 随后再次 PASS）         |
-| `git diff --check`                                            | PASS                                                                                   |
+| `pnpm.cmd test:unit -- packages/storage/src/storage.test.ts`  | PASS：14 files / 140 tests（Vitest include 同时执行全量单测） |
+| `pnpm.cmd lint`                                               | PASS |
+| `pnpm.cmd typecheck`                                          | PASS：全部 8 个可构建 workspace |
+| `pnpm.cmd build`                                              | PASS：全部 workspace；Studio Vite 生产构建成功 |
+| `pnpm.cmd exec playwright test apps/studio/e2e/smoke.spec.ts` | PASS：Chromium 2 tests，包含真实刷新恢复 |
+| `git diff --check`                                            | PASS |
 
 ## 独立复验反馈与修复
 
@@ -42,16 +40,13 @@
 - 同时将 Dexie Snapshot restore 的 retention 裁剪移动到同一 transaction，并通过 `before-restore-retention` 失败注入验证恢复、`before_restore` snapshot 和 retention 一起回滚。
 - 追加修复覆盖：Autosave 逆序完成时的串行最新写入、Memory/Dexie structured-clone 失败 parity、UTC offset TTL 合同、Snapshot operation 标签和 v3 迁移。
 - Spec 复核追加覆盖：recovered Preview 的精确 repair/issue 确认、conformant 的空确认集、伪造 committed Preview 防御、运行时 quota failover 后的内存继续编辑与未持久状态。
+- 第二次独立运行结果为 136 passed / 2 failed：一处是恢复 rollback 测试遗留的 `snapshot.create` 标签断言，已更新为实现契约 `snapshot.restore`；另一处暴露紧邻失败时 `flush()` 仅等待正在清理的 drain、丢失新 schedule 的竞态。现在使用 `lastAttemptedGeneration` 协调后继显式 flush：仅在写入开始后出现新的 generation 时才启动下一 drain，避免同一失败无限重试；新增确定性回归测试覆盖这个 cleanup 窗口。
 
-## 当前环境阻断的门禁
+## 总门禁说明
 
-| 命令                                                                 | 实际结果与证据                                                                                                                                                                         |
-| -------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm.cmd check`                                                     | FAIL 于既有 84 个文件的全仓 `format:check`（覆盖未改的 Core、Importer、Schema、配置和 lockfile）；尚未运行到 lint/type/test 阶段。M3 改动文件已单独 Prettier 格式化。                  |
-| `pnpm.cmd test:unit -- packages/storage/src/storage.test.ts`        | 最新尝试启动前 FAIL：esbuild 在加载 `vitest.config.ts` 时尝试读取工作树上级目录，被当前受限文件系统拒绝；未执行任何断言。独立环境已运行候选并发现/报告上述断言问题；最终修复待独立复验。 |
-| `pnpm.cmd build`                                                     | 包级 TypeScript build 全通过；Studio Vite 在加载 `vite.config.ts` 前被同一上级目录读取限制阻断。环境切换前 Studio build 与 Playwright（2 tests）均 PASS。                              |
-| `pnpm.cmd exec playwright test apps/studio/e2e/smoke.spec.ts`        | 当前环境的 `pnpm exec` 无法解析本地 `playwright` 二进制。StrictMode 生命周期修正后尚不能重跑；不得将旧结果延伸为此次改动后的通过。                                                     |
-| `git add …; git commit -m "feat(storage): add M3 local persistence"` | 候选已由主任务在可访问环境提交为 `f66da8a`。当前修复仍待追加 commit。                                                                                                                  |
+| 命令                                                          | 实际结果与证据                                                                                                                                                                           |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm.cmd check` | FAIL 于 `format:check`：此 Codex 外置 worktree 将 84 个既有追踪文件检出为 CRLF，而仓库 Prettier 要求 LF；失败列表覆盖未改的 Core、Importer、Schema、fixtures 与配置。该命令尚未进入后续阶段；相同的 lint、typecheck、Vitest 已在本轮分别独立 PASS。最终提交后从 LF checkout 复验总门禁。 |
 
 ## 环境与限制
 

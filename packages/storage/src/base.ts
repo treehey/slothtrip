@@ -85,8 +85,14 @@ export class StorageException extends Error {
 export function asStorageError(operation: StorageOperation, error: unknown): StorageError {
   if (error instanceof StorageException)
     return { kind: error.kind, operation: error.operation, message: error.message };
+  const name = error instanceof Error ? error.name : "";
   return {
-    kind: error instanceof Error && error.name === "QuotaExceededError" ? "quota" : "operation",
+    kind:
+      name === "QuotaExceededError"
+        ? "quota"
+        : ["DatabaseClosedError", "InvalidStateError", "MissingAPIError"].includes(name)
+          ? "unavailable"
+          : "operation",
     operation,
     message: error instanceof Error ? error.message : "Storage operation failed."
   };

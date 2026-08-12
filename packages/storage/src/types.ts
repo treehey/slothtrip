@@ -70,6 +70,12 @@ export interface StoredImportPreview {
 }
 export interface StoredImportRepair {
   id: string;
+  code: string;
+  documentPath?: string;
+  descriptionKey: string;
+  before?: unknown;
+  after?: unknown;
+  requiresConfirmation: boolean;
 }
 export type ImportPreviewSaveInput = Omit<StoredImportPreview, "status"> & {
   status: "blocked" | "recovered" | "conformant";
