@@ -59,7 +59,7 @@ export class MemoryStorage extends BaseStorage {
       this.result("workspace.get", async () => cloneOptional(this.state.workspaces.get(id))),
     save: async (record: WorkspaceRecord) =>
       this.result("workspace.save", async () => {
-        this.failOperation("workspace.save");
+        await this.failOperation("workspace.save");
         const saved = normalizeTimestampFields(record, ["updatedAt"]);
         this.state.workspaces.set(saved.id, saved);
         return clone(saved);
@@ -119,7 +119,7 @@ export class MemoryStorage extends BaseStorage {
       this.result("preview.get", async () => cloneOptional(this.state.importPreviews.get(id))),
     save: async (preview: ImportPreviewSaveInput) =>
       this.result("preview.save", async () => {
-        this.failOperation("preview.save");
+        await this.failOperation("preview.save");
         validateImportPreviewSaveInput(preview);
         const saved = normalizeTimestampFields(
           sanitizeStoredImportPreview(preview, MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES),

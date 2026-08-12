@@ -23,7 +23,7 @@ class RuntimeFailoverBackend implements StorageBackend {
   private failure: StorageError | undefined;
   private shadowReady = true;
   private shadowFailure: StorageError | undefined;
-  private mutationTail: Promise<void> = Promise.resolve();
+  private operationTail: Promise<void> = Promise.resolve();
   readonly repositories: StorageRepositories;
 
   constructor(
@@ -152,7 +152,13 @@ class RuntimeFailoverBackend implements StorageBackend {
     durable: () => Promise<StorageResult<T>>,
     shadow: () => Promise<StorageResult<T>>
   ): Promise<StorageResult<T>> {
-    await this.mutationTail;
+    return this.enqueueOperation(() => this.runRead(durable, shadow));
+  }
+
+  private async runRead<T>(
+    durable: () => Promise<StorageResult<T>>,
+    shadow: () => Promise<StorageResult<T>>
+  ): Promise<StorageResult<T>> {
     if (this.active === this.memory) return shadow();
     const result = await durable();
     if (!this.shouldFailover(result)) return result;
@@ -164,7 +170,7 @@ class RuntimeFailoverBackend implements StorageBackend {
     durable: () => Promise<StorageResult<T>>,
     shadow: () => Promise<StorageResult<T>>
   ): Promise<StorageResult<T>> {
-    return this.enqueueMutation(() => this.runMutation(durable, shadow));
+    return this.enqueueOperation(() => this.runMutation(durable, shadow));
   }
 
   private async runMutation<T>(
@@ -184,10 +190,13 @@ class RuntimeFailoverBackend implements StorageBackend {
     return result;
   }
 
-  /** Serializes durable writes, their exports, and memory clone-and-swap replays. */
-  private enqueueMutation<T>(action: () => Promise<StorageResult<T>>): Promise<StorageResult<T>> {
-    const queued = this.mutationTail.then(action, action);
-    this.mutationTail = queued.then(
+  /**
+   * Serializes every repository operation, including reads that can trigger failover. This keeps
+   * a blocked durable read from switching to an older shadow while a later write is resynchronizing.
+   */
+  private enqueueOperation<T>(action: () => Promise<StorageResult<T>>): Promise<StorageResult<T>> {
+    const queued = this.operationTail.then(action, action);
+    this.operationTail = queued.then(
       () => undefined,
       () => undefined
     );

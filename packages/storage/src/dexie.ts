@@ -137,12 +137,12 @@ export class DexieStorage extends BaseStorage {
   readonly workspaces = {
     get: async (id: string) =>
       this.result("workspace.get", async () => {
-        this.failOperation("workspace.get");
+        await this.failOperation("workspace.get");
         return cloneOptional(await this.database.workspaces.get(id));
       }),
     save: async (record: WorkspaceRecord) =>
       this.result("workspace.save", async () => {
-        this.failOperation("workspace.save");
+        await this.failOperation("workspace.save");
         const saved = normalizeTimestampFields(record, ["updatedAt"]);
         await this.database.workspaces.put(saved);
         return clone(saved);
@@ -150,7 +150,7 @@ export class DexieStorage extends BaseStorage {
     remove: async (id: string) => this.clearWorkspace(id),
     getMostRecent: async () =>
       this.result("workspace.get", async () => {
-        this.failOperation("workspace.get");
+        await this.failOperation("workspace.get");
         const recent = await this.database.settings.get("recentWorkspaceId");
         return recent === undefined || typeof recent.value !== "string"
           ? undefined
@@ -161,7 +161,7 @@ export class DexieStorage extends BaseStorage {
   readonly snapshots = {
     create: async (snapshot: SnapshotRecord) =>
       this.result("snapshot.create", async () => {
-        this.failOperation("snapshot.create");
+        await this.failOperation("snapshot.create");
         const saved = normalizeTimestampFields(snapshot, ["createdAt"]);
         await this.database.transaction("rw", this.database.snapshots, async () => {
           await this.database.snapshots.put(saved);
@@ -172,7 +172,7 @@ export class DexieStorage extends BaseStorage {
       }),
     list: async (workspaceId: string) =>
       this.result("snapshot.list", async () => {
-        this.failOperation("snapshot.list");
+        await this.failOperation("snapshot.list");
         return clone(
           (
             await this.database.snapshots
@@ -184,7 +184,7 @@ export class DexieStorage extends BaseStorage {
       }),
     restore: async (snapshotId: string) =>
       this.result("snapshot.restore", async () => {
-        this.failOperation("snapshot.restore");
+        await this.failOperation("snapshot.restore");
         const snapshot = await this.database.snapshots.get(snapshotId);
         if (snapshot === undefined)
           throw new StorageException("not-found", "snapshot.restore", "Snapshot was not found.");
@@ -209,12 +209,12 @@ export class DexieStorage extends BaseStorage {
   readonly importPreviews = {
     get: async (id: string) =>
       this.result("preview.get", async () => {
-        this.failOperation("preview.get");
+        await this.failOperation("preview.get");
         return cloneOptional(await this.database.importPreviews.get(id));
       }),
     save: async (preview: ImportPreviewSaveInput) =>
       this.result("preview.save", async () => {
-        this.failOperation("preview.save");
+        await this.failOperation("preview.save");
         validateImportPreviewSaveInput(preview);
         const saved = normalizeTimestampFields(
           sanitizeStoredImportPreview(preview, MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES),
@@ -227,7 +227,7 @@ export class DexieStorage extends BaseStorage {
   readonly providerCache = {
     get: async (providerId: string, requestFingerprint: string) =>
       this.result("providerCache", async () => {
-        this.failOperation("providerCache");
+        await this.failOperation("providerCache");
         const entry = await this.database.providerCache
           .where("[providerId+requestFingerprint]")
           .equals([providerId, requestFingerprint])
@@ -240,7 +240,7 @@ export class DexieStorage extends BaseStorage {
       }),
     save: async (entry: ProviderCacheRecord) =>
       this.result("providerCache", async () => {
-        this.failOperation("providerCache");
+        await this.failOperation("providerCache");
         const saved = normalizeTimestampFields(entry, ["createdAt", "expiresAt"]);
         const existing = await this.database.providerCache
           .where("[providerId+requestFingerprint]")
@@ -258,12 +258,12 @@ export class DexieStorage extends BaseStorage {
   readonly settings = {
     get: async (key: string) =>
       this.result("settings", async () => {
-        this.failOperation("settings");
+        await this.failOperation("settings");
         return cloneOptional(await this.database.settings.get(key));
       }),
     set: async (record: SettingRecord) =>
       this.result("settings", async () => {
-        this.failOperation("settings");
+        await this.failOperation("settings");
         const saved = normalizeTimestampFields(record, ["updatedAt"]);
         await this.database.settings.put(saved);
         return clone(saved);
@@ -310,7 +310,7 @@ export class DexieStorage extends BaseStorage {
   }
   async cleanup(now = this.now()): Promise<StorageResult<StorageCleanupResult>> {
     return this.result("cleanup", async () => {
-      this.failOperation("cleanup");
+      await this.failOperation("cleanup");
       const nowIso = now.toISOString();
       const [importPreviews, providerCache] = await Promise.all([
         this.database.importPreviews.where("expiresAt").belowOrEqual(nowIso).delete(),
@@ -324,7 +324,7 @@ export class DexieStorage extends BaseStorage {
   }
   async clearWorkspace(id: string): Promise<StorageResult<void>> {
     return this.result("workspace.remove", async () => {
-      this.failOperation("workspace.remove");
+      await this.failOperation("workspace.remove");
       await this.database.transaction(
         "rw",
         this.database.workspaces,
@@ -343,7 +343,7 @@ export class DexieStorage extends BaseStorage {
     decision: ImportCommitDecision
   ): Promise<StorageResult<WorkspaceRecord>> {
     return this.result("workspace.commitImport", async () => {
-      this.failOperation("workspace.commitImport");
+      await this.failOperation("workspace.commitImport");
       let committed: WorkspaceRecord | undefined;
       await this.database.transaction(
         "rw",

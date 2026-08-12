@@ -21,7 +21,9 @@ export abstract class BaseStorage implements StorageRepositories {
   protected readonly now: () => Date;
   protected readonly snapshotRetention: number;
   protected readonly failureInjector?: (stage: StorageMutationStage) => void;
-  protected readonly operationFailureInjector?: (operation: StorageOperation) => void;
+  protected readonly operationFailureInjector?: (
+    operation: StorageOperation
+  ) => void | Promise<void>;
   protected readonly failoverSnapshotFailureInjector?: () => void;
   protected readonly failoverSnapshotObserver?: () => void | Promise<void>;
   private snapshotSequence = 0;
@@ -39,8 +41,8 @@ export abstract class BaseStorage implements StorageRepositories {
   protected fail(stage: StorageMutationStage): void {
     this.failureInjector?.(stage);
   }
-  protected failOperation(operation: StorageOperation): void {
-    this.operationFailureInjector?.(operation);
+  protected async failOperation(operation: StorageOperation): Promise<void> {
+    await this.operationFailureInjector?.(operation);
   }
   protected failFailoverSnapshot(): void {
     this.failoverSnapshotFailureInjector?.();

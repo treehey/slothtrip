@@ -166,7 +166,7 @@ export interface StorageOptions {
   now?: () => Date;
   snapshotRetention?: number;
   failureInjector?: (stage: StorageMutationStage) => void;
-  operationFailureInjector?: (operation: StorageOperation) => void;
+  operationFailureInjector?: (operation: StorageOperation) => void | Promise<void>;
   /** Test seam for the runtime fallback snapshot; production callers should omit it. */
   failoverSnapshotFailureInjector?: () => void;
   /** Async test seam for ordering runtime fallback exports; production callers should omit it. */

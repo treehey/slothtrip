@@ -1338,6 +1338,59 @@ describe("AutosaveController and lifecycle adapter", () => {
     backend.repositories.close();
   });
 
+  it("serializes a blocked unavailable read before a queued mutation so failover cannot discard it", async () => {
+    let releaseRead: (() => void) | undefined;
+    const blockedRead = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+    let signalReadStarted: (() => void) | undefined;
+    const readStarted = new Promise<void>((resolve) => {
+      signalReadStarted = resolve;
+    });
+    let blockNextRead = false;
+    const durableOperations: string[] = [];
+    const backend = await createStorage({
+      databaseName: databaseName(),
+      operationFailureInjector: async (operation) => {
+        if (operation === "workspace.get" && blockNextRead) {
+          durableOperations.push(operation);
+          signalReadStarted?.();
+          await blockedRead;
+          throw Object.assign(new Error("database closed"), { name: "DatabaseClosedError" });
+        }
+        durableOperations.push(operation);
+      }
+    });
+    await backend.repositories.workspaces.save(record("workspace-1", "Initial"));
+    durableOperations.length = 0;
+    blockNextRead = true;
+
+    const unavailableRead = backend.repositories.workspaces.get("workspace-1");
+    await readStarted;
+    const queuedWrite = backend.repositories.workspaces.save(record("workspace-1", "Latest"));
+    await Promise.resolve();
+
+    // The queued write must not reach durable storage while the prior read can still fail over.
+    expect(durableOperations).toEqual(["workspace.get"]);
+    releaseRead?.();
+
+    expect(await unavailableRead).toMatchObject({
+      ok: false,
+      error: { kind: "unavailable", operation: "workspace.get" }
+    });
+    expect(await queuedWrite).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Latest" } } }
+    });
+    expect(backend.kind).toBe("memory");
+    expect(await backend.repositories.workspaces.get("workspace-1")).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Latest" } } }
+    });
+    expect(durableOperations).toEqual(["workspace.get"]);
+    backend.repositories.close();
+  });
+
   it("fails over when IndexedDB becomes unavailable during a workspace save", async () => {
     const unavailable = Object.assign(new Error("database closed"), {
       name: "DatabaseClosedError"
