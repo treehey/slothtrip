@@ -1,10 +1,10 @@
 # M3 本地持久化执行记录
 
-> 状态：最终 Standards 复审发现 4 项持久化边界缺口，修复待独立复验
+> 状态：M3 PASS（最终 Standards 修订已在干净临时检出独立验收）
 >
 > 分支：`codex/m3-local-storage`
 >
-> 基线：`7b8942f`（M2 已通过）；候选链：`f66da8a` → `778e283`
+> 基线：`7b8942f`（M2 已通过）；候选链：`f66da8a` → `778e283` → `c41ea6a` → `03db89a` → `37b481e` → `af79287`
 
 ## 决策记录
 
@@ -26,15 +26,15 @@
 
 ## 已执行验证
 
-| 命令                                                          | 结果                                                                        |
-| ------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `pnpm.cmd test:unit -- packages/storage/src/storage.test.ts`  | PASS：14 files / 140 tests（Vitest include 同时执行全量单测）               |
-| `pnpm.cmd check`                                              | PASS：LF checkout 原样运行，format/lint/typecheck/14 files 140 tests 全通过 |
-| `pnpm.cmd lint`                                               | PASS                                                                        |
-| `pnpm.cmd typecheck`                                          | PASS：全部 8 个可构建 workspace                                             |
-| `pnpm.cmd build`                                              | PASS：全部 workspace；Studio Vite 生产构建成功                              |
-| `pnpm.cmd exec playwright test apps/studio/e2e/smoke.spec.ts` | PASS：Chromium 2 tests，包含真实刷新恢复                                    |
-| `git diff --check`                                            | PASS                                                                        |
+| 命令                                                          | 最终独立验收结果                              |
+| ------------------------------------------------------------- | --------------------------------------------- |
+| `pnpm.cmd format:check`                                       | PASS                                          |
+| `pnpm.cmd lint`                                               | PASS                                          |
+| `pnpm.cmd typecheck`                                          | PASS：9 个 workspace 中 8 个可检查项目        |
+| `pnpm.cmd exec vitest run --maxWorkers=1`                     | PASS：14 files / 148 tests                    |
+| `pnpm.cmd build`                                              | PASS：全部 workspace，含 Studio Vite 生产构建 |
+| `pnpm.cmd exec playwright test apps/studio/e2e/smoke.spec.ts` | PASS：Chromium 2/2，包含 refresh restore      |
+| `git diff --check`                                            | PASS                                          |
 
 ## 独立复验反馈与修复
 
@@ -45,15 +45,11 @@
 - 第二次独立运行结果为 136 passed / 2 failed：一处是恢复 rollback 测试遗留的 `snapshot.create` 标签断言，已更新为实现契约 `snapshot.restore`；另一处暴露紧邻失败时 `flush()` 仅等待正在清理的 drain、丢失新 schedule 的竞态。现在使用 `lastAttemptedGeneration` 协调后继显式 flush：仅在写入开始后出现新的 generation 时才启动下一 drain，避免同一失败无限重试；新增确定性回归测试覆盖这个 cleanup 窗口。
 - 最终 Standards 复审指出 runtime fallback 只覆盖 workspace、未保留 recency、坏 timestamp 仍有后端漂移、Dexie snapshot create 非原子。已改为 warm shadow + 通用写入代理；新增 recent/preview/commitImport warm-shadow 故障契约、非 Workspace 写入降级、非法 timestamp 公开边界与 v3→v4 migration、以及两后端 snapshot create retention 回滚测试。
 
-此前门禁 PASS 均来自 `37b481e` 前的主任务复验；本次最终 Standards 修订完成后必须重新独立运行，当前记录不将其延伸为新改动的通过。
+## 最终独立验收
 
-当前受限环境已尝试 `pnpm.cmd test:unit -- packages/storage/src/storage.test.ts`，但 esbuild 在读取工作树上级目录、加载 `vitest.config.ts` 前收到 Access denied；0 个断言执行。Storage/Studio typecheck、Storage ESLint、Prettier 和 `git diff --check` 在本轮通过。
-
-## 历史总门禁复验（`37b481e` 前）
-
-| 命令             | 实际结果与证据                                                                                                                                                                                      |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm.cmd check` | PASS：从提交 `03db89a` 创建 `core.autocrlf=false` 的临时 LF checkout，离线冻结安装后原样执行；Prettier、ESLint、全部 workspace typecheck、14 files / 140 tests 全通过。此结果不覆盖本轮未复验改动。 |
+- 在 `core.autocrlf=false` 的干净临时检出、精确提交 `af79287` 上完成。
+- 原样 `pnpm.cmd check` 的 format 阶段通过；随后 lint 一度因本工作环境遗留的 4 个空闲 Node 测试进程触发原生 OOM。精确清理这些进程后，按顺序运行的 format、lint、typecheck、Vitest、build 与 Playwright 门禁全部通过；这是环境资源干扰，不是 lint 或断言失败。
+- 本受限工作树此前 Vitest 配置加载的 Access denied 不影响上述独立验收结论。
 
 ## 环境与限制
 
