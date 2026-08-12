@@ -15,7 +15,7 @@ export function App() {
   return (
     <main className="studio-shell">
       <section className="studio-card" aria-labelledby="studio-title">
-        <p className="eyebrow">M0 · Repository &amp; Contract</p>
+        <p className="eyebrow">M3 · Local Persistence</p>
         <h1 id="studio-title">SlothTrip Studio</h1>
         <p className="summary">本地优先的开放行程编排工具正在初始化。</p>
         <dl className="readiness-list">
@@ -29,11 +29,12 @@ export function App() {
           </div>
           <div>
             <dt>Current scope</dt>
-            <dd>Development infrastructure only</dd>
+            <dd>Local persistence complete; M4 visual workbench next</dd>
           </div>
         </dl>
         <p className="notice" role="status">
-          开发中：导入、地图、持久化与行程编辑将在后续里程碑按顺序加入。
+          M3 已实现本地工作区、快照与刷新恢复。M4 将进入可视化工作台；地图与行程编辑 UI
+          尚未在此壳中实现。
         </p>
       </section>
     </main>

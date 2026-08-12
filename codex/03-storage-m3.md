@@ -8,7 +8,7 @@
 
 - Dexie 数据库和迁移；
 - Repository 接口与实现；
-- workspaces、snapshots、import_previews、provider_cache、settings；
+- workspaces、snapshots、importPreviews、providerCache、settings（文档中的 `import_previews` / `provider_cache` 是逻辑蛇形名称；实际 Dexie object store 使用 camelCase）；
 - 导入事务提交；
 - Autosave；
 - 刷新恢复；

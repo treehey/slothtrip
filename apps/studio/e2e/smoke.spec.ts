@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
 
-test("shows the M0 Studio shell", async ({ page }) => {
+test("shows the M3 Studio shell", async ({ page }) => {
   await page.goto("/");
 
   await expect(page.getByRole("heading", { name: "SlothTrip Studio" })).toBeVisible();
   await expect(page.getByText("TripSpec 1.1.0")).toBeVisible();
+  await expect(
+    page.getByText("Local persistence complete; M4 visual workbench next")
+  ).toBeVisible();
 });
 
 test("restores an M3 workspace after a browser refresh", async ({ page }) => {

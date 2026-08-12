@@ -20,7 +20,8 @@
 - Autosave 默认保守地报告 `unsaved`；只有调用方显式传入 `durability: "durable"` 才会报告 `saved`。写入使用单飞 drain：新 generation 会在旧写完成后串行重写，旧的慢写不会覆盖最新工作区或提前报告 `saved`。
 - `ImportCommitDecision` 的 `acceptedRepairIds` 与 `confirmedIssueIds` 是必填确认契约：recovered Preview 必须精确覆盖 repair 和全部 open issue id（未知、重复、缺失均拒绝），conformant 则要求两个空集合。Memory 与 Dexie 的所有公开操作均把 clone/存储异常转为 `StorageResult`；Snapshot 的 create/list/restore 具有独立 operation 标签。
 - `importPreviews.save` 仅接收 blocked/recovered/conformant 输入，且运行时拒绝 forged `committed`；`committed` 只能由 import transaction 内部写入。
-- `createStorage()` 打开 Dexie 后先水合完整的五表 Memory shadow；每次 Dexie mutation 成功后从 Dexie 全量导出并原子重水合 shadow，避免实例各自的 `now()` / snapshot sequence 造成已持久状态漂移。quota/unavailable 时只在 `fallbackReady` 的精确 shadow 上重放本次操作并切换 `kind: "memory"` / `runtimeFailure`，仍把原始 durable `StorageError` 返回。重同步失败不改变已成功 durable mutation 的结果，但会公开 `fallbackReady: false` 和 `fallbackError`，并拒绝切换到陈旧内存；后续成功重同步可恢复降级能力。初始 shadow 水合失败同样继续提供可读的 Dexie，不会返回空 Memory 或隐藏持久数据。
+- `createStorage()` 打开 Dexie 后先用覆盖五表的单一 readonly transaction 水合完整 Memory shadow；每次 Dexie mutation 成功后从同一类事务全量导出并原子重水合 shadow，避免实例各自的 `now()` / snapshot sequence 造成已持久状态漂移。Runtime backend 串行执行 mutation、导出和 Memory clone-and-swap，并让普通 read 等待此前 mutation queue，避免旧 export 晚到覆盖新 shadow。quota/unavailable 时只在 `fallbackReady` 的精确 shadow 上重放本次操作并切换 `kind: "memory"` / `runtimeFailure`，仍把原始 durable `StorageError` 返回。重同步失败不改变已成功 durable mutation 的结果，但会公开 `fallbackReady: false` 和 `fallbackError`，并拒绝切换到陈旧内存；后续成功重同步可恢复降级能力。初始 export 若为 quota/unavailable 则关闭不可安全读取的 Dexie 并返回带 `unavailableReason` 的 Memory；普通 operation 型 export/hydrate 错误仍保留可读 Dexie，不会返回空 Memory 或隐藏持久数据。
+- Autosave `dispose()` 是取消后续动作的终止边界：清除 timer 和 pending，底层已发出的 save 可自然完成但结果被忽略；dispose 后不会启动下一次 save 或发送状态通知。
 - `snapshots.create` 的 put 与 retention 裁剪均处于同一个 Dexie transaction；`before-create-retention` 失败会完全回滚，和 Memory 的 clone-and-swap 保持同一原子契约。
 - Playwright 探针只接受 `e2e-m3-*` 数据库名参数，正常产品路径不创建数据；它仅验证仓储 refresh restore，不提供 M4 工作台能力。
 
@@ -45,6 +46,9 @@
 - 第二次独立运行结果为 136 passed / 2 failed：一处是恢复 rollback 测试遗留的 `snapshot.create` 标签断言，已更新为实现契约 `snapshot.restore`；另一处暴露紧邻失败时 `flush()` 仅等待正在清理的 drain、丢失新 schedule 的竞态。现在使用 `lastAttemptedGeneration` 协调后继显式 flush：仅在写入开始后出现新的 generation 时才启动下一 drain，避免同一失败无限重试；新增确定性回归测试覆盖这个 cleanup 窗口。
 - 最终 Standards 复审指出 runtime fallback 只覆盖 workspace、未保留 recency、坏 timestamp 仍有后端漂移、Dexie snapshot create 非原子。已改为 warm shadow + 通用写入代理；新增 recent/preview/commitImport warm-shadow 故障契约、非 Workspace 写入降级、非法 timestamp 公开边界与 v3→v4 migration、以及两后端 snapshot create retention 回滚测试。
 - 最终人工复核发现 warm shadow 预演在 Dexie 成功时没有按 durable 状态回写，因两个 storage 实例的 `now()` / snapshot sequence 不同会产生状态漂移。已改为每次 durable mutation 成功后的 Dexie export + Memory hydrate；新增递增时间下 commitImport/restore 后读取切换的精确状态对比，以及初始 shadow export 故障时继续可读 Dexie、后续重同步恢复安全降级的测试。
+- 双轴最终复审追加：五表 export 改为单一 readonly transaction；Runtime mutation/export/hydrate 进入统一队列，read 等待队列后再访问 durable 或触发 failover；初始 export 的 unavailable/quota 走立即 Memory 分流。新增受控 export 阻塞下的跨表 setting/workspace 并发写入与 read-failover 一致性测试。另补 Autosave dispose 时 in-flight save 的取消语义回归测试。
+
+当前受限工作树已尝试 `pnpm.cmd test:unit -- packages/storage/src/storage.test.ts`，但 esbuild 在加载 `vitest.config.ts` 前读取工作树上级目录时收到 Access denied，未执行任何断言。Storage/Studio typecheck、Storage ESLint、Prettier 和 `git diff --check` 已在本轮通过。
 
 ## 最终独立验收
 

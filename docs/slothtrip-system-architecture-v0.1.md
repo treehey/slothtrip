@@ -797,7 +797,7 @@ Ajv errors 转换为统一 Issue，不直接用于 UI 文案。
 
 ### 6. 隔离预览
 
-Preview 存入 `import_previews`，不得写入当前 Workspace。
+Preview 存入 `importPreviews`（逻辑名称 `import_previews`），不得写入当前 Workspace。
 
 ### 7. 原子提交
 
@@ -1155,10 +1155,12 @@ interface RouteSuggestion {
 ```text
 workspaces
 snapshots
-import_previews
-provider_cache
+importPreviews
+providerCache
 settings
 ```
+
+实现映射：`import_previews` 与 `provider_cache` 是逻辑/文档名称；Dexie object store 的实际 camelCase 名称分别为 `importPreviews` 与 `providerCache`。
 
 ### `workspaces`
 
@@ -1194,7 +1196,7 @@ interface SnapshotRecord {
 }
 ```
 
-### `import_previews`
+### `importPreviews`（逻辑名称：`import_previews`）
 
 保存：
 
@@ -1206,7 +1208,7 @@ interface SnapshotRecord {
 - 状态；
 - 过期时间。
 
-### `provider_cache`
+### `providerCache`（逻辑名称：`provider_cache`）
 
 使用：
 

@@ -6,7 +6,7 @@ SlothTrip Studio 是一个地图与日程双向联动的可视化行程编排 We
 
 ## 当前状态
 
-**M2（工作区领域核心）已完成并通过本地质量门禁。** 纯领域 Workspace、双向 DTO Mapper、不变量、十条编辑命令、Undo/Redo、交通失效、候选关系、导出门禁和往返验证均已就绪；可以开始 M3 本地持久化，但 M3 尚未开始。
+**M3（本地持久化）已实现，最终运行时 shadow 同步修订待独立复验。** M2 的纯领域 Workspace、DTO Mapper、不变量、编辑命令、Undo/Redo、交通失效、候选关系、导出门禁和往返验证均已就绪；M3 已覆盖 Dexie/内存 Repository、事务、自动保存、刷新恢复与降级。当前权威状态见 [M3 审查记录](docs/milestone-reviews/m3.md)。
 
 开工入口见 [START-HERE.md](START-HERE.md)，文档地图与权威边界见 [docs/README.md](docs/README.md)。
 
@@ -30,7 +30,7 @@ M0 已按架构建立 `apps/`、`packages/`、`tooling/`、工作区配置和 CI
 1. 使用 Node.js 22 LTS（至少 22.12）和 pnpm 10。
 2. 完整阅读 [START-HERE.md](START-HERE.md) 指定的规范源。
 3. 查看已通过的 [M2 审查记录](docs/milestone-reviews/m2.md)。
-4. 从 [codex/03-storage-m3.md](codex/03-storage-m3.md) 开始 M3。
+4. 查阅 [M3 审查记录](docs/milestone-reviews/m3.md)；M3 完成复验前不要开启 M4。
 
 ## 开发环境
 
@@ -42,7 +42,7 @@ pnpm check
 pnpm build
 ```
 
-常用命令还包括 `pnpm dev`、`pnpm test:unit` 和 `pnpm test:e2e`。M1 生成隔离的 `ImportPreview`；M2 在纯领域层提供编辑命令、Undo/Redo 与导出。持久化、地图和 UI 仍属于后续里程碑。
+常用命令还包括 `pnpm dev`、`pnpm test:unit` 和 `pnpm test:e2e`。M1 生成隔离的 `ImportPreview`；M2 在纯领域层提供编辑命令、Undo/Redo 与导出；M3 提供本地持久化。地图工作台和 UI 编排仍属于后续里程碑。
 
 ## 原型
 
