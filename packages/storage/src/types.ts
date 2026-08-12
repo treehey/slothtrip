@@ -167,6 +167,8 @@ export interface StorageOptions {
   snapshotRetention?: number;
   failureInjector?: (stage: StorageMutationStage) => void;
   operationFailureInjector?: (operation: StorageOperation) => void;
+  /** Test seam for the runtime fallback snapshot; production callers should omit it. */
+  failoverSnapshotFailureInjector?: () => void;
 }
 export interface StorageFactoryOptions extends StorageOptions {
   forceMemory?: boolean;
@@ -177,6 +179,10 @@ export interface StorageBackend {
   unavailableReason?: StorageError;
   /** Original Dexie error that triggered runtime failover; not swallowed by the save result. */
   readonly runtimeFailure?: StorageError;
+  /** Whether a Dexie-backed runtime has a complete, current in-memory fallback shadow. */
+  readonly fallbackReady?: boolean;
+  /** Structured reason the runtime fallback shadow is unavailable or stale. */
+  readonly fallbackError?: StorageError;
 }
 
 export type AutosaveStatus = "idle" | "saving" | "saved" | "failed" | "unsaved";

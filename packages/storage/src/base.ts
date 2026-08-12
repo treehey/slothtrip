@@ -22,12 +22,14 @@ export abstract class BaseStorage implements StorageRepositories {
   protected readonly snapshotRetention: number;
   protected readonly failureInjector?: (stage: StorageMutationStage) => void;
   protected readonly operationFailureInjector?: (operation: StorageOperation) => void;
+  protected readonly failoverSnapshotFailureInjector?: () => void;
   private snapshotSequence = 0;
   protected constructor(options: StorageOptions = {}) {
     this.now = options.now ?? (() => new Date());
     this.snapshotRetention = options.snapshotRetention ?? DEFAULT_SNAPSHOT_RETENTION;
     this.failureInjector = options.failureInjector;
     this.operationFailureInjector = options.operationFailureInjector;
+    this.failoverSnapshotFailureInjector = options.failoverSnapshotFailureInjector;
   }
   abstract clearWorkspace(id: string): Promise<StorageResult<void>>;
   abstract cleanup(now?: Date): Promise<StorageResult<StorageCleanupResult>>;
@@ -37,6 +39,9 @@ export abstract class BaseStorage implements StorageRepositories {
   }
   protected failOperation(operation: StorageOperation): void {
     this.operationFailureInjector?.(operation);
+  }
+  protected failFailoverSnapshot(): void {
+    this.failoverSnapshotFailureInjector?.();
   }
   protected createWorkspace(
     id: string,

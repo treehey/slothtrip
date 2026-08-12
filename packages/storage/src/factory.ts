@@ -14,20 +14,25 @@ import type {
 } from "./types.js";
 
 /**
- * Keeps a warm in-memory shadow of every repository. On quota/unavailability it replays the
- * already-mirrored call against that shadow, switches backend, and still exposes the original
- * structured durable failure to prevent a false “saved” label.
+ * Keeps a warm in-memory shadow of every repository. Every successful Dexie mutation exports
+ * and replaces that shadow, so instance-local clocks and snapshot sequences cannot drift. On
+ * quota/unavailability it replays the failed mutation only against a known-current shadow.
  */
 class RuntimeFailoverBackend implements StorageBackend {
   private active: DexieStorage | MemoryStorage;
   private failure: StorageError | undefined;
+  private shadowReady = true;
+  private shadowFailure: StorageError | undefined;
   readonly repositories: StorageRepositories;
 
   constructor(
     private readonly dexie: DexieStorage,
-    private readonly memory: MemoryStorage
+    private readonly memory: MemoryStorage,
+    initialShadow: { ready: boolean; error?: StorageError }
   ) {
     this.active = dexie;
+    this.shadowReady = initialShadow.ready;
+    this.shadowFailure = initialShadow.error;
     this.repositories = {
       workspaces: {
         get: (id) =>
@@ -134,6 +139,14 @@ class RuntimeFailoverBackend implements StorageBackend {
     return this.failure;
   }
 
+  get fallbackReady(): boolean {
+    return this.active === this.memory || this.shadowReady;
+  }
+
+  get fallbackError(): StorageError | undefined {
+    return this.shadowFailure;
+  }
+
   private async read<T>(
     durable: () => Promise<StorageResult<T>>,
     shadow: () => Promise<StorageResult<T>>
@@ -141,7 +154,7 @@ class RuntimeFailoverBackend implements StorageBackend {
     if (this.active === this.memory) return shadow();
     const result = await durable();
     if (!this.shouldFailover(result)) return result;
-    this.activateMemory(result.error);
+    await this.failover(result.error, shadow);
     return result;
   }
 
@@ -150,26 +163,53 @@ class RuntimeFailoverBackend implements StorageBackend {
     shadow: () => Promise<StorageResult<T>>
   ): Promise<StorageResult<T>> {
     if (this.active === this.memory) return shadow();
-    const before = this.memory.exportForFailover();
-    if (!before.ok) return before;
-    const shadowed = await shadow();
-    if (!shadowed.ok) return shadowed;
     const result = await durable();
-    if (result.ok) return result;
-    const durableError = result.error;
-    if (this.shouldFailover(result)) {
-      this.activateMemory(durableError);
+    if (result.ok) {
+      await this.resynchronizeShadow();
       return result;
     }
-    const restored = this.memory.hydrateForFailover(before.value);
-    if (!restored.ok) this.activateMemory(durableError);
+    if (this.shouldFailover(result)) {
+      await this.failover(result.error, shadow);
+      return result;
+    }
     return result;
   }
 
-  private activateMemory(error: StorageError): void {
+  /** A durable success remains successful even if its safety shadow cannot be refreshed. */
+  private async resynchronizeShadow(): Promise<void> {
+    const exported = await this.dexie.exportForFailover();
+    if (!exported.ok) {
+      this.markShadowUnavailable(exported.error);
+      return;
+    }
+    const hydrated = this.memory.hydrateForFailover(exported.value);
+    if (!hydrated.ok) {
+      this.markShadowUnavailable(hydrated.error);
+      return;
+    }
+    this.shadowReady = true;
+    this.shadowFailure = undefined;
+  }
+
+  /** Never switch to a stale shadow: the original durable failure stays observable instead. */
+  private async failover<T>(
+    error: StorageError,
+    replay: () => Promise<StorageResult<T>>
+  ): Promise<void> {
     this.failure = error;
+    if (!this.shadowReady) return;
+    const replayed = await replay();
+    if (!replayed.ok) {
+      this.markShadowUnavailable(replayed.error);
+      return;
+    }
     this.dexie.close();
     this.active = this.memory;
+  }
+
+  private markShadowUnavailable(error: StorageError): void {
+    this.shadowReady = false;
+    this.shadowFailure = error;
   }
 
   private shouldFailover<T>(
@@ -180,8 +220,13 @@ class RuntimeFailoverBackend implements StorageBackend {
 }
 
 function memoryOptions(options: StorageFactoryOptions): StorageFactoryOptions {
-  const { operationFailureInjector: ignored, ...memory } = options;
-  void ignored;
+  const {
+    operationFailureInjector: ignoredOperationFailure,
+    failoverSnapshotFailureInjector: ignoredSnapshotFailure,
+    ...memory
+  } = options;
+  void ignoredOperationFailure;
+  void ignoredSnapshotFailure;
   return memory;
 }
 
@@ -204,12 +249,10 @@ export async function createStorage(options: StorageFactoryOptions = {}): Promis
     const exported = await dexie.exportForFailover();
     if (exported.ok) {
       const hydrated = memory.hydrateForFailover(exported.value);
-      if (hydrated.ok) return new RuntimeFailoverBackend(dexie, memory);
-      dexie.close();
-      return { kind: "memory", repositories: memory, unavailableReason: hydrated.error };
+      if (hydrated.ok) return new RuntimeFailoverBackend(dexie, memory, { ready: true });
+      return new RuntimeFailoverBackend(dexie, memory, { ready: false, error: hydrated.error });
     }
-    dexie.close();
-    return { kind: "memory", repositories: memory, unavailableReason: exported.error };
+    return new RuntimeFailoverBackend(dexie, memory, { ready: false, error: exported.error });
   }
   dexie.close();
   return {

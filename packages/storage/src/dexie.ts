@@ -286,13 +286,16 @@ export class DexieStorage extends BaseStorage {
       settings: SettingRecord[];
     }>
   > {
-    return this.result("open", async () => ({
-      workspaces: clone(await this.database.workspaces.toArray()),
-      snapshots: clone(await this.database.snapshots.toArray()),
-      importPreviews: clone(await this.database.importPreviews.toArray()),
-      providerCache: clone(await this.database.providerCache.toArray()),
-      settings: clone(await this.database.settings.toArray())
-    }));
+    return this.result("open", async () => {
+      this.failFailoverSnapshot();
+      return {
+        workspaces: clone(await this.database.workspaces.toArray()),
+        snapshots: clone(await this.database.snapshots.toArray()),
+        importPreviews: clone(await this.database.importPreviews.toArray()),
+        providerCache: clone(await this.database.providerCache.toArray()),
+        settings: clone(await this.database.settings.toArray())
+      };
+    });
   }
   async cleanup(now = this.now()): Promise<StorageResult<StorageCleanupResult>> {
     return this.result("cleanup", async () => {

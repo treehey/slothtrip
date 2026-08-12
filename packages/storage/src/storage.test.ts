@@ -1153,6 +1153,118 @@ describe("AutosaveController and lifecycle adapter", () => {
     backend.repositories.close();
   });
 
+  it("resynchronizes generated import and restore state before an unavailable read switches backends", async () => {
+    let tick = 0;
+    let failRead = false;
+    const backend = await createStorage({
+      databaseName: databaseName(),
+      now: () => new Date(`2026-08-01T00:00:${String(tick++).padStart(2, "0")}.000Z`),
+      operationFailureInjector: (operation) => {
+        if (failRead && operation === "workspace.get")
+          throw Object.assign(new Error("database closed"), { name: "DatabaseClosedError" });
+      }
+    });
+    await backend.repositories.workspaces.save(record("workspace-1", "Before import"));
+    await backend.repositories.settings.set({
+      key: "recentWorkspaceId",
+      value: "workspace-1",
+      updatedAt: "2026-08-01T00:00:00.000Z"
+    });
+    await backend.repositories.importPreviews.save(preview("sync-preview", "After import"));
+    expect(
+      await backend.repositories.workspaces.commitImport({
+        previewId: "sync-preview",
+        acceptedRepairIds: [],
+        confirmedIssueIds: []
+      })
+    ).toMatchObject({ ok: true });
+
+    const beforeRestore = await backend.repositories.snapshots.list("workspace-1");
+    const restoreTarget = beforeRestore.ok ? beforeRestore.value[0]?.id : undefined;
+    expect(restoreTarget).toBeDefined();
+    expect(await backend.repositories.snapshots.restore(restoreTarget!)).toMatchObject({
+      ok: true
+    });
+
+    const durableWorkspace = await backend.repositories.workspaces.get("workspace-1");
+    const durableRecent = await backend.repositories.settings.get("recentWorkspaceId");
+    const durablePreview = await backend.repositories.importPreviews.get("sync-preview");
+    const durableSnapshots = await backend.repositories.snapshots.list("workspace-1");
+    expect(durableSnapshots).toMatchObject({
+      ok: true,
+      value: expect.arrayContaining([expect.objectContaining({ kind: "before_restore" })])
+    });
+
+    failRead = true;
+    expect(await backend.repositories.workspaces.get("workspace-1")).toMatchObject({
+      ok: false,
+      error: { kind: "unavailable", operation: "workspace.get" }
+    });
+    expect(backend.kind).toBe("memory");
+    expect(backend.fallbackReady).toBe(true);
+    expect(await backend.repositories.workspaces.get("workspace-1")).toEqual(durableWorkspace);
+    expect(await backend.repositories.settings.get("recentWorkspaceId")).toEqual(durableRecent);
+    expect(await backend.repositories.importPreviews.get("sync-preview")).toEqual(durablePreview);
+    expect(await backend.repositories.snapshots.list("workspace-1")).toEqual(durableSnapshots);
+    backend.repositories.close();
+  });
+
+  it("keeps readable Dexie data when initial shadow snapshot export fails and recovers fallback safety later", async () => {
+    let failSnapshot = true;
+    let failRead = false;
+    const name = databaseName();
+    const durable = new DexieStorage({ databaseName: name });
+    await durable.open();
+    await durable.workspaces.save(record("workspace-1", "Persisted before factory"));
+    durable.close();
+
+    const backend = await createStorage({
+      databaseName: name,
+      failoverSnapshotFailureInjector: () => {
+        if (failSnapshot) throw new Error("injected initial shadow export failure");
+      },
+      operationFailureInjector: (operation) => {
+        if (failRead && operation === "workspace.get")
+          throw Object.assign(new Error("database closed"), { name: "DatabaseClosedError" });
+      }
+    });
+    expect(backend.kind).toBe("dexie");
+    expect(backend.fallbackReady).toBe(false);
+    expect(backend.fallbackError).toMatchObject({ operation: "open" });
+    expect(await backend.repositories.workspaces.get("workspace-1")).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Persisted before factory" } } }
+    });
+
+    failRead = true;
+    expect(await backend.repositories.workspaces.get("workspace-1")).toMatchObject({
+      ok: false,
+      error: { kind: "unavailable", operation: "workspace.get" }
+    });
+    expect(backend.kind).toBe("dexie");
+    expect(backend.fallbackReady).toBe(false);
+
+    failRead = false;
+    failSnapshot = false;
+    expect(
+      await backend.repositories.workspaces.save(record("workspace-1", "Resynchronized"))
+    ).toMatchObject({ ok: true });
+    expect(backend.fallbackReady).toBe(true);
+    expect(backend.fallbackError).toBeUndefined();
+
+    failRead = true;
+    expect(await backend.repositories.workspaces.get("workspace-1")).toMatchObject({
+      ok: false,
+      error: { kind: "unavailable", operation: "workspace.get" }
+    });
+    expect(backend.kind).toBe("memory");
+    expect(await backend.repositories.workspaces.get("workspace-1")).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Resynchronized" } } }
+    });
+    backend.repositories.close();
+  });
+
   it("fails over when IndexedDB becomes unavailable during a workspace save", async () => {
     const unavailable = Object.assign(new Error("database closed"), {
       name: "DatabaseClosedError"
