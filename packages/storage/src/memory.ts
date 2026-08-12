@@ -59,7 +59,8 @@ export class MemoryStorage extends BaseStorage {
       this.result("workspace.get", async () => cloneOptional(this.state.workspaces.get(id))),
     save: async (record: WorkspaceRecord) =>
       this.result("workspace.save", async () => {
-        await this.failOperation("workspace.save");
+        const injected = this.failOperation("workspace.save");
+        if (injected !== undefined) await injected;
         const saved = normalizeTimestampFields(record, ["updatedAt"]);
         this.state.workspaces.set(saved.id, saved);
         return clone(saved);
@@ -81,7 +82,8 @@ export class MemoryStorage extends BaseStorage {
         const transaction = copy(this.state);
         const saved = normalizeTimestampFields(snapshot, ["createdAt"]);
         transaction.snapshots.set(saved.id, saved);
-        this.fail("before-create-retention");
+        const injected = this.fail("before-create-retention");
+        if (injected !== undefined) await injected;
         this.trim(transaction);
         this.state = transaction;
         return clone(saved);
@@ -100,6 +102,8 @@ export class MemoryStorage extends BaseStorage {
         const snapshot = transaction.snapshots.get(snapshotId);
         if (snapshot === undefined)
           throw new StorageException("not-found", "snapshot.restore", "Snapshot was not found.");
+        const afterTarget = this.fail("after-restore-target");
+        if (afterTarget !== undefined) await afterTarget;
         const current = transaction.workspaces.get(snapshot.workspaceId);
         if (current !== undefined) {
           const beforeRestore = this.createSnapshot(current, "before_restore");
@@ -107,7 +111,8 @@ export class MemoryStorage extends BaseStorage {
         }
         const restored = this.createWorkspace(snapshot.workspaceId, snapshot.domain, current);
         transaction.workspaces.set(restored.id, clone(restored));
-        this.fail("before-restore-retention");
+        const beforeRetention = this.fail("before-restore-retention");
+        if (beforeRetention !== undefined) await beforeRetention;
         this.trim(transaction);
         this.state = transaction;
         return clone(restored);
@@ -119,7 +124,8 @@ export class MemoryStorage extends BaseStorage {
       this.result("preview.get", async () => cloneOptional(this.state.importPreviews.get(id))),
     save: async (preview: ImportPreviewSaveInput) =>
       this.result("preview.save", async () => {
-        await this.failOperation("preview.save");
+        const injected = this.failOperation("preview.save");
+        if (injected !== undefined) await injected;
         validateImportPreviewSaveInput(preview);
         const saved = normalizeTimestampFields(
           sanitizeStoredImportPreview(preview, MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES),
@@ -260,24 +266,30 @@ export class MemoryStorage extends BaseStorage {
         decision.workspaceId ??
         (typeof recent?.value === "string" ? recent.value : `workspace:${preview.id}`);
       const existing = transaction.workspaces.get(workspaceId);
-      this.fail("before-snapshot");
+      const beforeSnapshot = this.fail("before-snapshot");
+      if (beforeSnapshot !== undefined) await beforeSnapshot;
       if (existing !== undefined) {
         const snapshot = this.createImportSnapshot(existing);
         transaction.snapshots.set(snapshot.id, snapshot);
       }
-      this.fail("after-snapshot");
+      const afterSnapshot = this.fail("after-snapshot");
+      if (afterSnapshot !== undefined) await afterSnapshot;
       const saved = this.createWorkspace(workspaceId, preview.normalizedCandidate, existing);
       transaction.workspaces.set(workspaceId, clone(saved));
-      this.fail("after-workspace");
+      const afterWorkspace = this.fail("after-workspace");
+      if (afterWorkspace !== undefined) await afterWorkspace;
       transaction.importPreviews.set(preview.id, { ...clone(preview), status: "committed" });
-      this.fail("after-preview");
+      const afterPreview = this.fail("after-preview");
+      if (afterPreview !== undefined) await afterPreview;
       transaction.settings.set("recentWorkspaceId", {
         key: "recentWorkspaceId",
         value: workspaceId,
         updatedAt: this.now().toISOString()
       });
-      this.fail("after-settings");
-      this.fail("before-retention");
+      const afterSettings = this.fail("after-settings");
+      if (afterSettings !== undefined) await afterSettings;
+      const beforeRetention = this.fail("before-retention");
+      if (beforeRetention !== undefined) await beforeRetention;
       this.trim(transaction);
       this.state = transaction;
       return clone(saved);

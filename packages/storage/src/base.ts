@@ -12,6 +12,31 @@ import {
   type WorkspaceRecord
 } from "./types.js";
 
+/** @internal Deterministic values captured while a durable mutation is applied. */
+export interface StorageMutationTrace {
+  readonly timestamps: string[];
+  readonly snapshots: Array<{ id: string; createdAt: string }>;
+}
+
+interface ActiveMutationTrace {
+  readonly mode: "capture" | "replay";
+  readonly trace: StorageMutationTrace;
+  timestampIndex: number;
+  snapshotIndex: number;
+}
+
+function defaultSnapshotId(): string {
+  if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
+  if (typeof globalThis.crypto?.getRandomValues === "function") {
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40;
+    bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80;
+    const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+  throw new Error("Secure random UUID generation is unavailable.");
+}
+
 export abstract class BaseStorage implements StorageRepositories {
   abstract readonly workspaces: StorageRepositories["workspaces"];
   abstract readonly snapshots: StorageRepositories["snapshots"];
@@ -19,16 +44,19 @@ export abstract class BaseStorage implements StorageRepositories {
   abstract readonly providerCache: StorageRepositories["providerCache"];
   abstract readonly settings: StorageRepositories["settings"];
   protected readonly now: () => Date;
+  private readonly snapshotIdFactory: () => string;
   protected readonly snapshotRetention: number;
-  protected readonly failureInjector?: (stage: StorageMutationStage) => void;
+  protected readonly failureInjector?: (stage: StorageMutationStage) => void | Promise<void>;
   protected readonly operationFailureInjector?: (
     operation: StorageOperation
   ) => void | Promise<void>;
   protected readonly failoverSnapshotFailureInjector?: () => void;
   protected readonly failoverSnapshotObserver?: () => void | Promise<void>;
-  private snapshotSequence = 0;
+  private activeMutationTrace: ActiveMutationTrace | undefined;
   protected constructor(options: StorageOptions = {}) {
-    this.now = options.now ?? (() => new Date());
+    const clock = options.now ?? (() => new Date());
+    this.now = () => this.nextMutationTimestamp(clock);
+    this.snapshotIdFactory = options.snapshotIdFactory ?? defaultSnapshotId;
     this.snapshotRetention = options.snapshotRetention ?? DEFAULT_SNAPSHOT_RETENTION;
     this.failureInjector = options.failureInjector;
     this.operationFailureInjector = options.operationFailureInjector;
@@ -38,11 +66,29 @@ export abstract class BaseStorage implements StorageRepositories {
   abstract clearWorkspace(id: string): Promise<StorageResult<void>>;
   abstract cleanup(now?: Date): Promise<StorageResult<StorageCleanupResult>>;
   abstract close(): void;
-  protected fail(stage: StorageMutationStage): void {
-    this.failureInjector?.(stage);
+
+  /** @internal Captures generated values so an exact shadow can replay a durable mutation. */
+  async captureMutationTrace<T>(
+    operation: StorageOperation,
+    action: () => Promise<StorageResult<T>>
+  ): Promise<{ result: StorageResult<T>; trace: StorageMutationTrace }> {
+    const trace: StorageMutationTrace = { timestamps: [], snapshots: [] };
+    return { result: await this.withMutationTrace(operation, "capture", trace, action), trace };
   }
-  protected async failOperation(operation: StorageOperation): Promise<void> {
-    await this.operationFailureInjector?.(operation);
+
+  /** @internal Replays generated values from a preceding durable mutation on the warm shadow. */
+  async replayMutationTrace<T>(
+    operation: StorageOperation,
+    trace: StorageMutationTrace,
+    action: () => Promise<StorageResult<T>>
+  ): Promise<StorageResult<T>> {
+    return this.withMutationTrace(operation, "replay", trace, action);
+  }
+  protected fail(stage: StorageMutationStage): void | Promise<void> {
+    return this.failureInjector?.(stage);
+  }
+  protected failOperation(operation: StorageOperation): void | Promise<void> {
+    return this.operationFailureInjector?.(operation);
   }
   protected failFailoverSnapshot(): void {
     this.failoverSnapshotFailureInjector?.();
@@ -70,18 +116,72 @@ export abstract class BaseStorage implements StorageRepositories {
     workspace: WorkspaceRecord,
     kind: SnapshotRecord["kind"]
   ): SnapshotRecord {
+    const active = this.activeMutationTrace;
+    if (active?.mode === "replay") {
+      const captured = active.trace.snapshots[active.snapshotIndex++];
+      if (captured === undefined) throw new Error("Mutation trace is missing a snapshot value.");
+      const createdAt = this.now().toISOString();
+      if (createdAt !== captured.createdAt)
+        throw new Error("Mutation trace snapshot timestamp does not match the captured value.");
+      return {
+        id: captured.id,
+        workspaceId: workspace.id,
+        kind,
+        createdAt,
+        domain: clone(workspace.domain)
+      };
+    }
     const createdAt = this.now().toISOString();
-    this.snapshotSequence += 1;
-    return {
-      id: `snapshot:${workspace.id}:${createdAt}:${this.snapshotSequence}`,
+    const snapshot = {
+      id: `snapshot:${workspace.id}:${this.snapshotIdFactory()}`,
       workspaceId: workspace.id,
       kind,
       createdAt,
       domain: clone(workspace.domain)
     };
+    if (active?.mode === "capture") active.trace.snapshots.push({ id: snapshot.id, createdAt });
+    return snapshot;
   }
   protected createImportSnapshot(workspace: WorkspaceRecord): SnapshotRecord {
     return this.createSnapshot(workspace, "before_import");
+  }
+
+  private nextMutationTimestamp(clock: () => Date): Date {
+    const active = this.activeMutationTrace;
+    if (active?.mode === "replay") {
+      const timestamp = active.trace.timestamps[active.timestampIndex++];
+      if (timestamp === undefined) throw new Error("Mutation trace is missing a timestamp value.");
+      return new Date(timestamp);
+    }
+    const value = clock();
+    if (active?.mode === "capture") active.trace.timestamps.push(value.toISOString());
+    return value;
+  }
+
+  private async withMutationTrace<T>(
+    operation: StorageOperation,
+    mode: ActiveMutationTrace["mode"],
+    trace: StorageMutationTrace,
+    action: () => Promise<StorageResult<T>>
+  ): Promise<StorageResult<T>> {
+    try {
+      if (this.activeMutationTrace !== undefined)
+        throw new Error("Mutation trace cannot be nested.");
+      this.activeMutationTrace = { mode, trace, timestampIndex: 0, snapshotIndex: 0 };
+      const result = await action();
+      if (
+        result.ok &&
+        mode === "replay" &&
+        (this.activeMutationTrace.timestampIndex !== trace.timestamps.length ||
+          this.activeMutationTrace.snapshotIndex !== trace.snapshots.length)
+      )
+        throw new Error("Mutation trace was not fully consumed.");
+      return result;
+    } catch (error) {
+      return { ok: false, error: asStorageError(operation, error) };
+    } finally {
+      this.activeMutationTrace = undefined;
+    }
   }
 }
 
@@ -137,7 +237,7 @@ export function cloneOptional<T>(value: T | undefined): T | undefined {
   return value === undefined ? undefined : clone(value);
 }
 export function cacheId(providerId: string, requestFingerprint: string): string {
-  return `${providerId}:${requestFingerprint}`;
+  return JSON.stringify([providerId, requestFingerprint]);
 }
 export function sanitizeStoredImportPreview<
   T extends { originalText?: string; originalTextTruncated?: boolean }

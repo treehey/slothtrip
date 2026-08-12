@@ -1,3 +1,4 @@
+import { asStorageError, clone, type StorageMutationTrace } from "./base.js";
 import { DexieStorage } from "./dexie.js";
 import { MemoryStorage } from "./memory.js";
 import type {
@@ -15,14 +16,24 @@ import type {
 
 /**
  * Keeps a warm in-memory shadow of every repository. Every successful Dexie mutation exports
- * and replaces that shadow, so instance-local clocks and snapshot sequences cannot drift. On
- * quota/unavailability it replays the failed mutation only against a known-current shadow.
+ * and replaces that shadow, so instance-local clocks and snapshot sequences cannot drift. If a
+ * successful durable mutation cannot be exported because storage became unavailable, its captured
+ * generation trace replays the same operation against the known-current shadow before failover.
+ * This is session-consistent for repository calls made through one createStorage() backend; M3
+ * deliberately does not synchronize independent writes from other browser tabs or processes.
  */
 class RuntimeFailoverBackend implements StorageBackend {
   private active: DexieStorage | MemoryStorage;
   private failure: StorageError | undefined;
   private shadowReady = true;
+  /** Whether Memory still holds the exact state at the start of the pending replay journal. */
+  private shadowBaseReady = true;
   private shadowFailure: StorageError | undefined;
+  private shadowJournal: Array<{
+    operation: StorageError["operation"];
+    trace: StorageMutationTrace;
+    replay: () => Promise<StorageResult<unknown>>;
+  }> = [];
   private operationTail: Promise<void> = Promise.resolve();
   readonly repositories: StorageRepositories;
 
@@ -33,6 +44,7 @@ class RuntimeFailoverBackend implements StorageBackend {
   ) {
     this.active = dexie;
     this.shadowReady = initialShadow.ready;
+    this.shadowBaseReady = initialShadow.ready;
     this.shadowFailure = initialShadow.error;
     this.repositories = {
       workspaces: {
@@ -42,12 +54,15 @@ class RuntimeFailoverBackend implements StorageBackend {
             () => this.memory.workspaces.get(id)
           ),
         save: (workspace) =>
-          this.mutate(
-            () => this.dexie.workspaces.save(workspace),
-            () => this.memory.workspaces.save(workspace)
+          this.mutateInput(
+            "workspace.save",
+            workspace,
+            (input) => this.dexie.workspaces.save(input),
+            (input) => this.memory.workspaces.save(input)
           ),
         remove: (id) =>
           this.mutate(
+            "workspace.remove",
             () => this.dexie.workspaces.remove(id),
             () => this.memory.workspaces.remove(id)
           ),
@@ -57,16 +72,20 @@ class RuntimeFailoverBackend implements StorageBackend {
             () => this.memory.workspaces.getMostRecent()
           ),
         commitImport: (decision: ImportCommitDecision) =>
-          this.mutate(
-            () => this.dexie.workspaces.commitImport(decision),
-            () => this.memory.workspaces.commitImport(decision)
+          this.mutateInput(
+            "workspace.commitImport",
+            decision,
+            (input) => this.dexie.workspaces.commitImport(input),
+            (input) => this.memory.workspaces.commitImport(input)
           )
       },
       snapshots: {
         create: (snapshot: SnapshotRecord) =>
-          this.mutate(
-            () => this.dexie.snapshots.create(snapshot),
-            () => this.memory.snapshots.create(snapshot)
+          this.mutateInput(
+            "snapshot.create",
+            snapshot,
+            (input) => this.dexie.snapshots.create(input),
+            (input) => this.memory.snapshots.create(input)
           ),
         list: (workspaceId) =>
           this.read(
@@ -75,6 +94,7 @@ class RuntimeFailoverBackend implements StorageBackend {
           ),
         restore: (snapshotId) =>
           this.mutate(
+            "snapshot.restore",
             () => this.dexie.snapshots.restore(snapshotId),
             () => this.memory.snapshots.restore(snapshotId)
           )
@@ -86,21 +106,26 @@ class RuntimeFailoverBackend implements StorageBackend {
             () => this.memory.importPreviews.get(id)
           ),
         save: (preview: ImportPreviewSaveInput) =>
-          this.mutate(
-            () => this.dexie.importPreviews.save(preview),
-            () => this.memory.importPreviews.save(preview)
+          this.mutateInput(
+            "preview.save",
+            preview,
+            (input) => this.dexie.importPreviews.save(input),
+            (input) => this.memory.importPreviews.save(input)
           )
       },
       providerCache: {
         get: (providerId, requestFingerprint) =>
           this.mutate(
+            "providerCache",
             () => this.dexie.providerCache.get(providerId, requestFingerprint),
             () => this.memory.providerCache.get(providerId, requestFingerprint)
           ),
         save: (entry: ProviderCacheRecord) =>
-          this.mutate(
-            () => this.dexie.providerCache.save(entry),
-            () => this.memory.providerCache.save(entry)
+          this.mutateInput(
+            "providerCache",
+            entry,
+            (input) => this.dexie.providerCache.save(input),
+            (input) => this.memory.providerCache.save(input)
           )
       },
       settings: {
@@ -110,20 +135,25 @@ class RuntimeFailoverBackend implements StorageBackend {
             () => this.memory.settings.get(key)
           ),
         set: (record: SettingRecord) =>
-          this.mutate(
-            () => this.dexie.settings.set(record),
-            () => this.memory.settings.set(record)
+          this.mutateInput(
+            "settings",
+            record,
+            (input) => this.dexie.settings.set(input),
+            (input) => this.memory.settings.set(input)
           )
       },
       clearWorkspace: (id) =>
         this.mutate(
+          "workspace.remove",
           () => this.dexie.clearWorkspace(id),
           () => this.memory.clearWorkspace(id)
         ),
       cleanup: (now) =>
-        this.mutate(
-          () => this.dexie.cleanup(now),
-          () => this.memory.cleanup(now)
+        this.mutateInput(
+          "cleanup",
+          now,
+          (input) => this.dexie.cleanup(input),
+          (input) => this.memory.cleanup(input)
         ),
       close: () => {
         this.dexie.close();
@@ -167,20 +197,46 @@ class RuntimeFailoverBackend implements StorageBackend {
   }
 
   private async mutate<T>(
+    operation: StorageError["operation"],
     durable: () => Promise<StorageResult<T>>,
     shadow: () => Promise<StorageResult<T>>
   ): Promise<StorageResult<T>> {
-    return this.enqueueOperation(() => this.runMutation(durable, shadow));
+    return this.enqueueOperation(() => this.runMutation(operation, durable, shadow));
+  }
+
+  /** Clones mutable public inputs before enqueueing so journal replays cannot observe later edits. */
+  private mutateInput<I, T>(
+    operation: StorageError["operation"],
+    input: I,
+    durable: (input: I) => Promise<StorageResult<T>>,
+    shadow: (input: I) => Promise<StorageResult<T>>
+  ): Promise<StorageResult<T>> {
+    let frozenInput: I;
+    try {
+      frozenInput = clone(input);
+    } catch (error) {
+      return Promise.resolve({ ok: false, error: asStorageError(operation, error) });
+    }
+    return this.mutate(
+      operation,
+      () => durable(frozenInput),
+      () => shadow(frozenInput)
+    );
   }
 
   private async runMutation<T>(
+    operation: StorageError["operation"],
     durable: () => Promise<StorageResult<T>>,
     shadow: () => Promise<StorageResult<T>>
   ): Promise<StorageResult<T>> {
     if (this.active === this.memory) return shadow();
-    const result = await durable();
+    const captured = await this.dexie.captureMutationTrace(operation, durable);
+    const result = captured.result;
     if (result.ok) {
-      await this.resynchronizeShadow();
+      this.shadowJournal.push({ operation, trace: captured.trace, replay: shadow });
+      const synchronized = await this.resynchronizeShadow();
+      if (!synchronized.ok && this.shouldFailover(synchronized))
+        await this.failoverAfterDurableSuccess(synchronized.error);
       return result;
     }
     if (this.shouldFailover(result)) {
@@ -204,19 +260,34 @@ class RuntimeFailoverBackend implements StorageBackend {
   }
 
   /** A durable success remains successful even if its safety shadow cannot be refreshed. */
-  private async resynchronizeShadow(): Promise<void> {
+  private async resynchronizeShadow(): Promise<StorageResult<void>> {
     const exported = await this.dexie.exportForFailover();
     if (!exported.ok) {
       this.markShadowUnavailable(exported.error);
-      return;
+      return exported;
     }
     const hydrated = this.memory.hydrateForFailover(exported.value);
     if (!hydrated.ok) {
       this.markShadowUnavailable(hydrated.error);
-      return;
+      return hydrated;
     }
     this.shadowReady = true;
+    this.shadowBaseReady = true;
     this.shadowFailure = undefined;
+    this.shadowJournal = [];
+    return { ok: true, value: undefined };
+  }
+
+  /**
+   * An export failure after a durable commit is recoverable only when the exact pre-mutation
+   * shadow can apply the same captured timestamps and snapshot ids. The durable success remains
+   * visible to the caller while the runtime transitions to the reconstructed memory state.
+   */
+  private async failoverAfterDurableSuccess(error: StorageError): Promise<void> {
+    this.failure = error;
+    if (!(await this.reconstructShadowFromJournal())) return;
+    this.dexie.close();
+    this.active = this.memory;
   }
 
   /** Never switch to a stale shadow: the original durable failure stays observable instead. */
@@ -225,7 +296,7 @@ class RuntimeFailoverBackend implements StorageBackend {
     replay: () => Promise<StorageResult<T>>
   ): Promise<void> {
     this.failure = error;
-    if (!this.shadowReady) return;
+    if (!this.shadowReady && !(await this.reconstructShadowFromJournal())) return;
     const replayed = await replay();
     if (!replayed.ok) {
       this.markShadowUnavailable(replayed.error);
@@ -233,6 +304,38 @@ class RuntimeFailoverBackend implements StorageBackend {
     }
     this.dexie.close();
     this.active = this.memory;
+  }
+
+  /** Replays every durable success since the last exact Dexie export before changing backends. */
+  private async reconstructShadowFromJournal(): Promise<boolean> {
+    if (!this.shadowBaseReady) return false;
+    const base = this.memory.exportForFailover();
+    if (!base.ok) {
+      this.shadowBaseReady = false;
+      this.markShadowUnavailable(base.error);
+      return false;
+    }
+    for (const entry of this.shadowJournal) {
+      const replayed = await this.memory.replayMutationTrace(
+        entry.operation,
+        entry.trace,
+        entry.replay
+      );
+      if (!replayed.ok) {
+        const rolledBack = this.memory.hydrateForFailover(base.value);
+        if (!rolledBack.ok) {
+          this.shadowBaseReady = false;
+          this.markShadowUnavailable(rolledBack.error);
+          return false;
+        }
+        this.markShadowUnavailable(replayed.error);
+        return false;
+      }
+    }
+    this.shadowJournal = [];
+    this.shadowReady = true;
+    this.shadowFailure = undefined;
+    return true;
   }
 
   private markShadowUnavailable(error: StorageError): void {

@@ -2,6 +2,7 @@ import Dexie, { type EntityTable } from "dexie";
 import {
   BaseStorage,
   asStorageError,
+  cacheId,
   clone,
   cloneOptional,
   normalizeTimestampFields,
@@ -35,6 +36,27 @@ interface Tables {
   providerCache: EntityTable<ProviderCacheRecord, "id">;
   settings: EntityTable<SettingRecord, "key">;
 }
+
+/** Retains the newest cache entry; equal timestamps resolve by lexicographically greatest id. */
+function deduplicateProviderCache(entries: ProviderCacheRecord[]): ProviderCacheRecord[] {
+  const winners = new Map<string, ProviderCacheRecord>();
+  for (const entry of entries) {
+    const identity = cacheId(entry.providerId, entry.requestFingerprint);
+    const current = winners.get(identity);
+    if (
+      current === undefined ||
+      entry.createdAt > current.createdAt ||
+      (entry.createdAt === current.createdAt && entry.id > current.id)
+    )
+      winners.set(identity, entry);
+  }
+  return [...winners.values()];
+}
+
+async function waitForInjected(injected: void | Promise<void>): Promise<void> {
+  if (injected !== undefined) await Dexie.waitFor(injected);
+}
+
 class SlothTripDexie extends Dexie implements Tables {
   workspaces!: EntityTable<WorkspaceRecord, "id">;
   snapshots!: EntityTable<SnapshotRecord, "id">;
@@ -49,6 +71,10 @@ class SlothTripDexie extends Dexie implements Tables {
       importPreviews: "id, status, expiresAt",
       providerCache: "id, [providerId+requestFingerprint], expiresAt",
       settings: "key, updatedAt"
+    };
+    const storesWithUniqueProviderCache = {
+      ...stores,
+      providerCache: "id, &[providerId+requestFingerprint], expiresAt"
     };
     this.version(1).stores(stores);
     this.version(2)
@@ -95,7 +121,7 @@ class SlothTripDexie extends Dexie implements Tables {
             normalizeTimestampFieldsInPlace(record, ["updatedAt"])
           );
       });
-    this.version(STORAGE_SCHEMA_VERSION)
+    this.version(4)
       .stores(stores)
       .upgrade(async (tx) => {
         await tx
@@ -129,6 +155,18 @@ class SlothTripDexie extends Dexie implements Tables {
             normalizeTimestampFieldsInPlace(record, ["updatedAt"])
           );
       });
+    this.version(5)
+      .stores(stores)
+      .upgrade(async (tx) => {
+        const entries = (await tx.table("providerCache").toArray()) as ProviderCacheRecord[];
+        const winnerIds = new Set(deduplicateProviderCache(entries).map((entry) => entry.id));
+        await Promise.all(
+          entries
+            .filter((entry) => !winnerIds.has(entry.id))
+            .map((entry) => tx.table("providerCache").delete(entry.id))
+        );
+      });
+    this.version(STORAGE_SCHEMA_VERSION).stores(storesWithUniqueProviderCache);
   }
 }
 
@@ -165,7 +203,7 @@ export class DexieStorage extends BaseStorage {
         const saved = normalizeTimestampFields(snapshot, ["createdAt"]);
         await this.database.transaction("rw", this.database.snapshots, async () => {
           await this.database.snapshots.put(saved);
-          this.fail("before-create-retention");
+          await waitForInjected(this.fail("before-create-retention"));
           await this.trimSnapshots(this.database);
         });
         return clone(saved);
@@ -185,21 +223,26 @@ export class DexieStorage extends BaseStorage {
     restore: async (snapshotId: string) =>
       this.result("snapshot.restore", async () => {
         await this.failOperation("snapshot.restore");
-        const snapshot = await this.database.snapshots.get(snapshotId);
-        if (snapshot === undefined)
-          throw new StorageException("not-found", "snapshot.restore", "Snapshot was not found.");
         let restored: WorkspaceRecord | undefined;
         await this.database.transaction(
           "rw",
           this.database.workspaces,
           this.database.snapshots,
           async () => {
+            const snapshot = await this.database.snapshots.get(snapshotId);
+            if (snapshot === undefined)
+              throw new StorageException(
+                "not-found",
+                "snapshot.restore",
+                "Snapshot was not found."
+              );
+            await waitForInjected(this.fail("after-restore-target"));
             const current = await this.database.workspaces.get(snapshot.workspaceId);
             if (current !== undefined)
               await this.database.snapshots.put(this.createSnapshot(current, "before_restore"));
             restored = this.createWorkspace(snapshot.workspaceId, snapshot.domain, current);
             await this.database.workspaces.put(restored);
-            this.fail("before-restore-retention");
+            await waitForInjected(this.fail("before-restore-retention"));
             await this.trimSnapshots(this.database);
           }
         );
@@ -228,30 +271,36 @@ export class DexieStorage extends BaseStorage {
     get: async (providerId: string, requestFingerprint: string) =>
       this.result("providerCache", async () => {
         await this.failOperation("providerCache");
-        const entry = await this.database.providerCache
-          .where("[providerId+requestFingerprint]")
-          .equals([providerId, requestFingerprint])
-          .first();
-        if (entry !== undefined && Date.parse(entry.expiresAt) <= this.now().getTime()) {
-          await this.database.providerCache.delete(entry.id);
-          return undefined;
-        }
-        return cloneOptional(entry);
+        return this.database.transaction("rw", this.database.providerCache, async () => {
+          const entry = await this.database.providerCache
+            .where("[providerId+requestFingerprint]")
+            .equals([providerId, requestFingerprint])
+            .first();
+          await waitForInjected(this.fail("after-provider-cache-read"));
+          if (entry !== undefined && Date.parse(entry.expiresAt) <= this.now().getTime()) {
+            await this.database.providerCache.delete(entry.id);
+            return undefined;
+          }
+          return cloneOptional(entry);
+        });
       }),
     save: async (entry: ProviderCacheRecord) =>
       this.result("providerCache", async () => {
         await this.failOperation("providerCache");
         const saved = normalizeTimestampFields(entry, ["createdAt", "expiresAt"]);
-        const existing = await this.database.providerCache
-          .where("[providerId+requestFingerprint]")
-          .equals([saved.providerId, saved.requestFingerprint])
-          .toArray();
-        await Promise.all(
-          existing
-            .filter((item) => item.id !== saved.id)
-            .map((item) => this.database.providerCache.delete(item.id))
-        );
-        await this.database.providerCache.put(saved);
+        await this.database.transaction("rw", this.database.providerCache, async () => {
+          const existing = await this.database.providerCache
+            .where("[providerId+requestFingerprint]")
+            .equals([saved.providerId, saved.requestFingerprint])
+            .toArray();
+          await waitForInjected(this.fail("after-provider-cache-lookup"));
+          await Promise.all(
+            existing
+              .filter((item) => item.id !== saved.id)
+              .map((item) => this.database.providerCache.delete(item.id))
+          );
+          await this.database.providerCache.put(saved);
+        });
         return clone(saved);
       })
   };
@@ -369,22 +418,22 @@ export class DexieStorage extends BaseStorage {
             decision.workspaceId ??
             (typeof recent?.value === "string" ? recent.value : `workspace:${preview.id}`);
           const existing = await this.database.workspaces.get(workspaceId);
-          this.fail("before-snapshot");
+          await waitForInjected(this.fail("before-snapshot"));
           if (existing !== undefined)
             await this.database.snapshots.put(this.createImportSnapshot(existing));
-          this.fail("after-snapshot");
+          await waitForInjected(this.fail("after-snapshot"));
           committed = this.createWorkspace(workspaceId, preview.normalizedCandidate, existing);
           await this.database.workspaces.put(committed);
-          this.fail("after-workspace");
+          await waitForInjected(this.fail("after-workspace"));
           await this.database.importPreviews.put({ ...preview, status: "committed" });
-          this.fail("after-preview");
+          await waitForInjected(this.fail("after-preview"));
           await this.database.settings.put({
             key: "recentWorkspaceId",
             value: workspaceId,
             updatedAt: this.now().toISOString()
           });
-          this.fail("after-settings");
-          this.fail("before-retention");
+          await waitForInjected(this.fail("after-settings"));
+          await waitForInjected(this.fail("before-retention"));
           await this.trimSnapshots(this.database);
         }
       );

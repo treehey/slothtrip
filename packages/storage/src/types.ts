@@ -1,7 +1,7 @@
 import type { TripIssue, WorkspaceDocument } from "@slothtrip/core";
 
 export const STORAGE_IMPLEMENTATION_MILESTONE = "M3" as const;
-export const STORAGE_SCHEMA_VERSION = 4;
+export const STORAGE_SCHEMA_VERSION = 6;
 export const AUTOSAVE_DEBOUNCE_MS = 750;
 export const DEFAULT_IMPORT_PREVIEW_TTL_MS = 24 * 60 * 60 * 1_000;
 export const DEFAULT_PROVIDER_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
@@ -160,12 +160,17 @@ export type StorageMutationStage =
   | "after-settings"
   | "before-retention"
   | "before-create-retention"
-  | "before-restore-retention";
+  | "before-restore-retention"
+  | "after-restore-target"
+  | "after-provider-cache-read"
+  | "after-provider-cache-lookup";
 export interface StorageOptions {
   databaseName?: string;
   now?: () => Date;
+  /** Creates globally unique snapshot ids. Production uses secure UUID generation by default. */
+  snapshotIdFactory?: () => string;
   snapshotRetention?: number;
-  failureInjector?: (stage: StorageMutationStage) => void;
+  failureInjector?: (stage: StorageMutationStage) => void | Promise<void>;
   operationFailureInjector?: (operation: StorageOperation) => void | Promise<void>;
   /** Test seam for the runtime fallback snapshot; production callers should omit it. */
   failoverSnapshotFailureInjector?: () => void;
