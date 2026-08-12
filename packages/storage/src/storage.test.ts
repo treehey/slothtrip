@@ -137,6 +137,39 @@ describe("DexieStorage", () => {
     storage.close();
   });
 
+  it("fails opening a v3 database containing an invalid indexed timestamp without mutating it", async () => {
+    const name = databaseName();
+    const v3 = new Dexie(name);
+    v3.version(3).stores({
+      workspaces: "id, documentId, updatedAt",
+      snapshots: "id, workspaceId, createdAt",
+      importPreviews: "id, status, expiresAt",
+      providerCache: "id, [providerId+requestFingerprint], expiresAt",
+      settings: "key, updatedAt"
+    });
+    await v3.open();
+    await v3.table("importPreviews").put({ ...preview("legacy-invalid"), expiresAt: "never" });
+    v3.close();
+
+    const storage = new DexieStorage({ databaseName: name });
+    expect(await storage.open()).toMatchObject({ ok: false, error: { operation: "open" } });
+    storage.close();
+
+    const unchanged = new Dexie(name);
+    unchanged.version(3).stores({
+      workspaces: "id, documentId, updatedAt",
+      snapshots: "id, workspaceId, createdAt",
+      importPreviews: "id, status, expiresAt",
+      providerCache: "id, [providerId+requestFingerprint], expiresAt",
+      settings: "key, updatedAt"
+    });
+    await unchanged.open();
+    expect(await unchanged.table("importPreviews").get("legacy-invalid")).toMatchObject({
+      expiresAt: "never"
+    });
+    unchanged.close();
+  });
+
   it("persists all repositories and cleans expired previews/cache while retaining only recent snapshots", async () => {
     let tick = 0;
     const storage = new DexieStorage({
@@ -339,6 +372,54 @@ describe("DexieStorage", () => {
     expect(await storage.snapshots.restore("missing")).toMatchObject({
       ok: false,
       error: { kind: "not-found", operation: "snapshot.restore" }
+    });
+    storage.close();
+  });
+
+  it.each([
+    [
+      "dexie",
+      async (failureInjector: (stage: string) => void) => {
+        const storage = new DexieStorage({
+          databaseName: databaseName(),
+          snapshotRetention: 1,
+          failureInjector: failureInjector as never
+        });
+        await storage.open();
+        return storage;
+      }
+    ],
+    [
+      "memory",
+      async (failureInjector: (stage: string) => void) =>
+        new MemoryStorage({ snapshotRetention: 1, failureInjector: failureInjector as never })
+    ]
+  ] as const)("rolls snapshot creation and retention back in %s", async (_kind, create) => {
+    let failRetention = false;
+    const storage = await create((stage) => {
+      if (failRetention && stage === "before-create-retention")
+        throw new Error("injected create retention");
+    });
+    await storage.snapshots.create({
+      id: "old-snapshot",
+      workspaceId: "workspace-1",
+      kind: "manual",
+      createdAt: "2026-08-01T00:00:00.000Z",
+      domain: workspace("Old")
+    });
+    failRetention = true;
+    expect(
+      await storage.snapshots.create({
+        id: "new-snapshot",
+        workspaceId: "workspace-1",
+        kind: "manual",
+        createdAt: "2026-08-01T00:01:00.000Z",
+        domain: workspace("New")
+      })
+    ).toMatchObject({ ok: false, error: { operation: "snapshot.create" } });
+    expect(await storage.snapshots.list("workspace-1")).toMatchObject({
+      ok: true,
+      value: [{ id: "old-snapshot" }]
     });
     storage.close();
   });
@@ -547,6 +628,57 @@ describe("memory fallback", () => {
     });
     storage.close();
   });
+
+  it.each([
+    [
+      "dexie",
+      async () => {
+        const storage = new DexieStorage({ databaseName: databaseName() });
+        await storage.open();
+        return storage;
+      }
+    ],
+    ["memory", async () => new MemoryStorage()]
+  ] as const)(
+    "rejects invalid indexed timestamps at every public write boundary in %s",
+    async (_kind, create) => {
+      const storage = await create();
+      const invalid = "not-a-timestamp";
+      expect(await storage.workspaces.save({ ...record(), updatedAt: invalid })).toMatchObject({
+        ok: false,
+        error: { operation: "workspace.save" }
+      });
+      expect(
+        await storage.snapshots.create({
+          id: "invalid-snapshot",
+          workspaceId: "workspace-1",
+          kind: "manual",
+          createdAt: invalid,
+          domain: workspace()
+        })
+      ).toMatchObject({ ok: false, error: { operation: "snapshot.create" } });
+      expect(
+        await storage.importPreviews.save({ ...preview("invalid-preview"), expiresAt: invalid })
+      ).toMatchObject({
+        ok: false,
+        error: { operation: "preview.save" }
+      });
+      expect(
+        await storage.providerCache.save({
+          id: "invalid-cache",
+          providerId: "fake",
+          requestFingerprint: "invalid",
+          value: {},
+          createdAt: invalid,
+          expiresAt: invalid
+        })
+      ).toMatchObject({ ok: false, error: { operation: "providerCache" } });
+      expect(
+        await storage.settings.set({ key: "invalid-setting", value: {}, updatedAt: invalid })
+      ).toMatchObject({ ok: false, error: { operation: "settings" } });
+      storage.close();
+    }
+  );
 
   it.each([
     [
@@ -908,6 +1040,115 @@ describe("AutosaveController and lifecycle adapter", () => {
     expect(await backend.repositories.workspaces.get("workspace-1")).toMatchObject({
       ok: true,
       value: { domain: { trip: { title: "Editable after quota" } } }
+    });
+    backend.repositories.close();
+  });
+
+  it("preserves a warm recent workspace when a later workspace save exhausts quota", async () => {
+    let injectQuota = false;
+    const backend = await createStorage({
+      databaseName: databaseName(),
+      operationFailureInjector: (operation) => {
+        if (injectQuota && operation === "workspace.save")
+          throw Object.assign(new Error("quota"), { name: "QuotaExceededError" });
+      }
+    });
+    await backend.repositories.workspaces.save(record("workspace-1", "Existing recent"));
+    await backend.repositories.settings.set({
+      key: "recentWorkspaceId",
+      value: "workspace-1",
+      updatedAt: "2026-08-01T00:00:00.000Z"
+    });
+
+    injectQuota = true;
+    expect(
+      await backend.repositories.workspaces.save(record("workspace-1", "Edited after quota"))
+    ).toMatchObject({ ok: false, error: { kind: "quota", operation: "workspace.save" } });
+    expect(backend.kind).toBe("memory");
+    expect(await backend.repositories.workspaces.getMostRecent()).toMatchObject({
+      ok: true,
+      value: { id: "workspace-1", domain: { trip: { title: "Edited after quota" } } }
+    });
+    backend.repositories.close();
+  });
+
+  it("switches to the warm shadow for non-workspace persistent writes too", async () => {
+    let injectQuota = false;
+    const backend = await createStorage({
+      databaseName: databaseName(),
+      operationFailureInjector: (operation) => {
+        if (injectQuota && operation === "settings")
+          throw Object.assign(new Error("quota"), { name: "QuotaExceededError" });
+      }
+    });
+    await backend.repositories.settings.set({
+      key: "theme",
+      value: "light",
+      updatedAt: "2026-08-01T00:00:00.000Z"
+    });
+
+    injectQuota = true;
+    expect(
+      await backend.repositories.settings.set({
+        key: "theme",
+        value: "dark",
+        updatedAt: "2026-08-01T00:01:00.000Z"
+      })
+    ).toMatchObject({ ok: false, error: { kind: "quota", operation: "settings" } });
+    expect(backend.kind).toBe("memory");
+    expect(await backend.repositories.settings.get("theme")).toMatchObject({
+      ok: true,
+      value: { value: "dark" }
+    });
+    backend.repositories.close();
+  });
+
+  it("uses the warm shadow to retain recent workspace and preview when import commit loses IndexedDB", async () => {
+    let injectQuota = false;
+    const backend = await createStorage({
+      databaseName: databaseName(),
+      operationFailureInjector: (operation) => {
+        if (injectQuota && operation === "workspace.commitImport")
+          throw Object.assign(new Error("quota"), { name: "QuotaExceededError" });
+      }
+    });
+    await backend.repositories.workspaces.save(record("workspace-1", "Current"));
+    await backend.repositories.settings.set({
+      key: "recentWorkspaceId",
+      value: "workspace-1",
+      updatedAt: "2026-08-01T00:00:00.000Z"
+    });
+    await backend.repositories.importPreviews.save(
+      preview("warm-preview", "Imported after failure")
+    );
+
+    injectQuota = true;
+    expect(
+      await backend.repositories.workspaces.commitImport({
+        previewId: "warm-preview",
+        acceptedRepairIds: [],
+        confirmedIssueIds: []
+      })
+    ).toMatchObject({
+      ok: false,
+      error: { kind: "quota", operation: "workspace.commitImport" }
+    });
+    expect(backend.kind).toBe("memory");
+    expect(backend.runtimeFailure).toMatchObject({
+      kind: "quota",
+      operation: "workspace.commitImport"
+    });
+    expect(await backend.repositories.workspaces.getMostRecent()).toMatchObject({
+      ok: true,
+      value: { id: "workspace-1", domain: { trip: { title: "Imported after failure" } } }
+    });
+    expect(await backend.repositories.importPreviews.get("warm-preview")).toMatchObject({
+      ok: true,
+      value: { status: "committed" }
+    });
+    expect(await backend.repositories.snapshots.list("workspace-1")).toMatchObject({
+      ok: true,
+      value: [expect.objectContaining({ kind: "before_import" })]
     });
     backend.repositories.close();
   });

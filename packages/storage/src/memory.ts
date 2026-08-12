@@ -22,6 +22,7 @@ import {
   type StorageOperation,
   type StorageOptions,
   type StorageResult,
+  type StorageStateSnapshot,
   type StoredImportPreview,
   type WorkspaceRecord
 } from "./types.js";
@@ -80,6 +81,7 @@ export class MemoryStorage extends BaseStorage {
         const transaction = copy(this.state);
         const saved = normalizeTimestampFields(snapshot, ["createdAt"]);
         transaction.snapshots.set(saved.id, saved);
+        this.fail("before-create-retention");
         this.trim(transaction);
         this.state = transaction;
         return clone(saved);
@@ -185,6 +187,43 @@ export class MemoryStorage extends BaseStorage {
 
   close(): void {
     this.state = empty();
+  }
+
+  /** @internal Seeds the fallback store with a coherent Dexie snapshot before replaying a write. */
+  hydrateForFailover(records: StorageStateSnapshot): StorageResult<void> {
+    try {
+      const state: MemoryState = {
+        workspaces: new Map(records.workspaces.map((item) => [item.id, clone(item)])),
+        snapshots: new Map(records.snapshots.map((item) => [item.id, clone(item)])),
+        importPreviews: new Map(records.importPreviews.map((item) => [item.id, clone(item)])),
+        providerCache: new Map(
+          records.providerCache.map((item) => [
+            cacheId(item.providerId, item.requestFingerprint),
+            clone(item)
+          ])
+        ),
+        settings: new Map(records.settings.map((item) => [item.key, clone(item)]))
+      };
+      this.state = state;
+      return ok(undefined);
+    } catch (error) {
+      return { ok: false, error: asStorageError("open", error) };
+    }
+  }
+
+  /** @internal Takes an isolated snapshot so a non-failover Dexie error can roll back the shadow. */
+  exportForFailover(): StorageResult<StorageStateSnapshot> {
+    try {
+      return ok({
+        workspaces: [...this.state.workspaces.values()].map((item) => clone(item)),
+        snapshots: [...this.state.snapshots.values()].map((item) => clone(item)),
+        importPreviews: [...this.state.importPreviews.values()].map((item) => clone(item)),
+        providerCache: [...this.state.providerCache.values()].map((item) => clone(item)),
+        settings: [...this.state.settings.values()].map((item) => clone(item))
+      });
+    } catch (error) {
+      return { ok: false, error: asStorageError("open", error) };
+    }
   }
 
   async clearWorkspace(id: string): Promise<StorageResult<void>> {

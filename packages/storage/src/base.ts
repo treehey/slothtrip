@@ -151,13 +151,15 @@ export function sanitizeStoredImportPreview<
 /** Canonical UTC timestamps make Dexie indexed comparisons agree with in-memory Date parsing. */
 export function normalizeTimestamp(value: string): string {
   const milliseconds = Date.parse(value);
-  return Number.isNaN(milliseconds) ? value : new Date(milliseconds).toISOString();
+  if (Number.isNaN(milliseconds)) throw new Error(`Invalid indexed timestamp: ${value}`);
+  return new Date(milliseconds).toISOString();
 }
 export function normalizeTimestampFields<T>(value: T, fields: readonly string[]): T {
   const normalized = clone(value) as Record<string, unknown>;
   for (const field of fields) {
     const timestamp = normalized[field];
-    if (typeof timestamp === "string") normalized[field] = normalizeTimestamp(timestamp);
+    if (typeof timestamp !== "string") throw new Error(`Invalid indexed timestamp: ${field}`);
+    normalized[field] = normalizeTimestamp(timestamp);
   }
   return normalized as T;
 }
@@ -167,7 +169,8 @@ export function normalizeTimestampFieldsInPlace(
 ): void {
   for (const field of fields) {
     const timestamp = value[field];
-    if (typeof timestamp === "string") value[field] = normalizeTimestamp(timestamp);
+    if (typeof timestamp !== "string") throw new Error(`Invalid indexed timestamp: ${field}`);
+    value[field] = normalizeTimestamp(timestamp);
   }
 }
 export function validateImportPreviewSaveInput(value: unknown): void {

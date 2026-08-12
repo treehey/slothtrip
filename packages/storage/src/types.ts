@@ -1,7 +1,7 @@
 import type { TripIssue, WorkspaceDocument } from "@slothtrip/core";
 
 export const STORAGE_IMPLEMENTATION_MILESTONE = "M3" as const;
-export const STORAGE_SCHEMA_VERSION = 3;
+export const STORAGE_SCHEMA_VERSION = 4;
 export const AUTOSAVE_DEBOUNCE_MS = 750;
 export const DEFAULT_IMPORT_PREVIEW_TTL_MS = 24 * 60 * 60 * 1_000;
 export const DEFAULT_PROVIDER_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1_000;
@@ -104,6 +104,14 @@ export interface StorageCleanupResult {
   providerCache: number;
   snapshots: number;
 }
+/** Complete repository state used internally to keep the runtime fallback warm. */
+export interface StorageStateSnapshot {
+  workspaces: WorkspaceRecord[];
+  snapshots: SnapshotRecord[];
+  importPreviews: StoredImportPreview[];
+  providerCache: ProviderCacheRecord[];
+  settings: SettingRecord[];
+}
 
 export interface WorkspaceRepository {
   get(id: string): Promise<StorageResult<WorkspaceRecord | undefined>>;
@@ -151,6 +159,7 @@ export type StorageMutationStage =
   | "after-preview"
   | "after-settings"
   | "before-retention"
+  | "before-create-retention"
   | "before-restore-retention";
 export interface StorageOptions {
   databaseName?: string;
