@@ -9,5 +9,9 @@
   "scripts": {
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@slothtrip/core": "workspace:*",
+    "dexie": "4.2.0"
   }
 }

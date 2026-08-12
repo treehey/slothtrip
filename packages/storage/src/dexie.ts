@@ -1,0 +1,293 @@
+import Dexie, { type EntityTable } from "dexie";
+import {
+  BaseStorage,
+  asStorageError,
+  clone,
+  cloneOptional,
+  ok,
+  sanitizeStoredImportPreview,
+  StorageException
+} from "./base.js";
+import {
+  MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES,
+  STORAGE_SCHEMA_VERSION,
+  type ImportCommitDecision,
+  type ProviderCacheRecord,
+  type SettingRecord,
+  type SnapshotRecord,
+  type StorageCleanupResult,
+  type StorageOperation,
+  type StorageOptions,
+  type StorageResult,
+  type StoredImportPreview,
+  type WorkspaceRecord
+} from "./types.js";
+
+interface Tables {
+  workspaces: EntityTable<WorkspaceRecord, "id">;
+  snapshots: EntityTable<SnapshotRecord, "id">;
+  importPreviews: EntityTable<StoredImportPreview, "id">;
+  providerCache: EntityTable<ProviderCacheRecord, "id">;
+  settings: EntityTable<SettingRecord, "key">;
+}
+class SlothTripDexie extends Dexie implements Tables {
+  workspaces!: EntityTable<WorkspaceRecord, "id">;
+  snapshots!: EntityTable<SnapshotRecord, "id">;
+  importPreviews!: EntityTable<StoredImportPreview, "id">;
+  providerCache!: EntityTable<ProviderCacheRecord, "id">;
+  settings!: EntityTable<SettingRecord, "key">;
+  constructor(name: string) {
+    super(name);
+    const stores = {
+      workspaces: "id, documentId, updatedAt",
+      snapshots: "id, workspaceId, createdAt",
+      importPreviews: "id, status, expiresAt",
+      providerCache: "id, [providerId+requestFingerprint], expiresAt",
+      settings: "key, updatedAt"
+    };
+    this.version(1).stores(stores);
+    this.version(STORAGE_SCHEMA_VERSION)
+      .stores(stores)
+      .upgrade((tx) =>
+        tx
+          .table("workspaces")
+          .toCollection()
+          .modify((record: Partial<WorkspaceRecord>) => {
+            record.ignoredIssueFingerprints ??= [];
+          })
+      );
+  }
+}
+
+export class DexieStorage extends BaseStorage {
+  readonly database: SlothTripDexie;
+  readonly workspaces = {
+    get: async (id: string) =>
+      this.result("workspace.get", async () =>
+        cloneOptional(await this.database.workspaces.get(id))
+      ),
+    save: async (record: WorkspaceRecord) =>
+      this.result("workspace.save", async () => {
+        const saved = clone(record);
+        await this.database.workspaces.put(saved);
+        return clone(saved);
+      }),
+    remove: async (id: string) =>
+      this.clearWorkspace(id),
+    getMostRecent: async () =>
+      this.result("workspace.get", async () => {
+        const recent = await this.database.settings.get("recentWorkspaceId");
+        return recent === undefined || typeof recent.value !== "string"
+          ? undefined
+          : cloneOptional(await this.database.workspaces.get(recent.value));
+      }),
+    commitImport: async (decision: ImportCommitDecision) => this.commitImport(decision)
+  };
+  readonly snapshots = {
+    create: async (snapshot: SnapshotRecord) =>
+      this.result("snapshot.create", async () => {
+        await this.database.snapshots.put(clone(snapshot));
+        await this.trimSnapshots(this.database);
+        return clone(snapshot);
+      }),
+    list: async (workspaceId: string) =>
+      this.result("snapshot.create", async () =>
+        clone(
+          (
+            await this.database.snapshots
+              .where("workspaceId")
+              .equals(workspaceId)
+              .sortBy("createdAt")
+          ).reverse()
+        )
+      ),
+    restore: async (snapshotId: string) =>
+      this.result("snapshot.create", async () => {
+        const snapshot = await this.database.snapshots.get(snapshotId);
+        if (snapshot === undefined)
+          throw new StorageException("not-found", "snapshot.create", "Snapshot was not found.");
+        let restored: WorkspaceRecord | undefined;
+        await this.database.transaction(
+          "rw",
+          this.database.workspaces,
+          this.database.snapshots,
+          async () => {
+            const current = await this.database.workspaces.get(snapshot.workspaceId);
+            if (current !== undefined)
+              await this.database.snapshots.put(this.createSnapshot(current, "before_restore"));
+            restored = this.createWorkspace(snapshot.workspaceId, snapshot.domain, current);
+            await this.database.workspaces.put(restored);
+          }
+        );
+        await this.trimSnapshots(this.database);
+        return clone(restored!);
+      })
+  };
+  readonly importPreviews = {
+    get: async (id: string) =>
+      this.result("preview.get", async () =>
+        cloneOptional(await this.database.importPreviews.get(id))
+      ),
+    save: async (preview: StoredImportPreview) =>
+      this.result("preview.save", async () => {
+        const saved = sanitizeStoredImportPreview(
+          preview,
+          MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES
+        );
+        await this.database.importPreviews.put(saved);
+        return clone(saved);
+      })
+  };
+  readonly providerCache = {
+    get: async (providerId: string, requestFingerprint: string) =>
+      this.result("providerCache", async () => {
+        const entry = await this.database.providerCache
+          .where("[providerId+requestFingerprint]")
+          .equals([providerId, requestFingerprint])
+          .first();
+        if (entry !== undefined && Date.parse(entry.expiresAt) <= this.now().getTime()) {
+          await this.database.providerCache.delete(entry.id);
+          return undefined;
+        }
+        return cloneOptional(entry);
+      }),
+    save: async (entry: ProviderCacheRecord) =>
+      this.result("providerCache", async () => {
+        const saved = clone(entry);
+        const existing = await this.database.providerCache
+          .where("[providerId+requestFingerprint]")
+          .equals([saved.providerId, saved.requestFingerprint])
+          .toArray();
+        await Promise.all(
+          existing
+            .filter((item) => item.id !== saved.id)
+            .map((item) => this.database.providerCache.delete(item.id))
+        );
+        await this.database.providerCache.put(saved);
+        return clone(saved);
+      })
+  };
+  readonly settings = {
+    get: async (key: string) =>
+      this.result("settings", async () => cloneOptional(await this.database.settings.get(key))),
+    set: async (record: SettingRecord) =>
+      this.result("settings", async () => {
+        const saved = clone(record);
+        await this.database.settings.put(saved);
+        return clone(saved);
+      })
+  };
+  constructor(options: StorageOptions = {}) {
+    super(options);
+    this.database = new SlothTripDexie(options.databaseName ?? "slothtrip");
+  }
+  async open(): Promise<StorageResult<void>> {
+    return this.result("open", async () => void (await this.database.open()));
+  }
+  async cleanup(now = this.now()): Promise<StorageResult<StorageCleanupResult>> {
+    return this.result("cleanup", async () => {
+      const nowIso = now.toISOString();
+      const [importPreviews, providerCache] = await Promise.all([
+        this.database.importPreviews.where("expiresAt").belowOrEqual(nowIso).delete(),
+        this.database.providerCache.where("expiresAt").belowOrEqual(nowIso).delete()
+      ]);
+      return { importPreviews, providerCache, snapshots: await this.trimSnapshots(this.database) };
+    });
+  }
+  close(): void {
+    this.database.close();
+  }
+  async clearWorkspace(id: string): Promise<StorageResult<void>> {
+    return this.result("workspace.remove", async () => {
+      await this.database.transaction(
+        "rw",
+        this.database.workspaces,
+        this.database.snapshots,
+        this.database.settings,
+        async () => {
+          await this.database.workspaces.delete(id);
+          await this.database.snapshots.where("workspaceId").equals(id).delete();
+          const recent = await this.database.settings.get("recentWorkspaceId");
+          if (recent?.value === id) await this.database.settings.delete("recentWorkspaceId");
+        }
+      );
+    });
+  }
+  private async commitImport(
+    decision: ImportCommitDecision
+  ): Promise<StorageResult<WorkspaceRecord>> {
+    return this.result("workspace.commitImport", async () => {
+      let committed: WorkspaceRecord | undefined;
+      await this.database.transaction(
+        "rw",
+        this.database.workspaces,
+        this.database.snapshots,
+        this.database.importPreviews,
+        this.database.settings,
+        async () => {
+          const preview = await this.database.importPreviews.get(decision.previewId);
+          if (
+            preview === undefined ||
+            preview.normalizedCandidate === undefined ||
+            (preview.status !== "conformant" && preview.status !== "recovered")
+          )
+            throw new StorageException(
+              "invalid-preview",
+              "workspace.commitImport",
+              "Preview cannot be committed."
+            );
+          const recent = await this.database.settings.get("recentWorkspaceId");
+          const workspaceId =
+            decision.workspaceId ??
+            (typeof recent?.value === "string" ? recent.value : `workspace:${preview.id}`);
+          const existing = await this.database.workspaces.get(workspaceId);
+          this.fail("before-snapshot");
+          if (existing !== undefined)
+            await this.database.snapshots.put(this.createImportSnapshot(existing));
+          this.fail("after-snapshot");
+          committed = this.createWorkspace(workspaceId, preview.normalizedCandidate, existing);
+          await this.database.workspaces.put(committed);
+          this.fail("after-workspace");
+          await this.database.importPreviews.put({ ...preview, status: "committed" });
+          this.fail("after-preview");
+          await this.database.settings.put({
+            key: "recentWorkspaceId",
+            value: workspaceId,
+            updatedAt: this.now().toISOString()
+          });
+          this.fail("after-settings");
+          this.fail("before-retention");
+          await this.trimSnapshots(this.database);
+        }
+      );
+      return clone(committed!);
+    });
+  }
+  private async trimSnapshots(tables: Tables): Promise<number> {
+    let deleted = 0;
+    for (const workspaceId of await tables.snapshots.orderBy("workspaceId").uniqueKeys()) {
+      const snapshots = await tables.snapshots
+        .where("workspaceId")
+        .equals(workspaceId as string)
+        .sortBy("createdAt");
+      const excess = Math.max(0, snapshots.length - this.snapshotRetention);
+      await Promise.all(
+        snapshots.slice(0, excess).map(async (snapshot) => {
+          await tables.snapshots.delete(snapshot.id);
+          deleted += 1;
+        })
+      );
+    }
+    return deleted;
+  }
+  private async result<T>(
+    operation: StorageOperation,
+    action: () => Promise<T>
+  ): Promise<StorageResult<T>> {
+    try {
+      return ok(await action());
+    } catch (error) {
+      return { ok: false, error: asStorageError(operation, error) };
+    }
+  }
+}

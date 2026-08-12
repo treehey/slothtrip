@@ -10,8 +10,10 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@slothtrip/core": "workspace:*",
     "@slothtrip/prompts": "workspace:*",
     "@slothtrip/schema": "workspace:*",
+    "@slothtrip/storage": "workspace:*",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   }

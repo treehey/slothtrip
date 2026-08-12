@@ -1,0 +1,138 @@
+import { createTripIssue, type TripIssue, type WorkspaceDocument } from "@slothtrip/core";
+import {
+  DEFAULT_SNAPSHOT_RETENTION,
+  type SnapshotRecord,
+  type StorageCleanupResult,
+  type StorageError,
+  type StorageMutationStage,
+  type StorageOperation,
+  type StorageOptions,
+  type StorageRepositories,
+  type StorageResult,
+  type WorkspaceRecord
+} from "./types.js";
+
+export abstract class BaseStorage implements StorageRepositories {
+  abstract readonly workspaces: StorageRepositories["workspaces"];
+  abstract readonly snapshots: StorageRepositories["snapshots"];
+  abstract readonly importPreviews: StorageRepositories["importPreviews"];
+  abstract readonly providerCache: StorageRepositories["providerCache"];
+  abstract readonly settings: StorageRepositories["settings"];
+  protected readonly now: () => Date;
+  protected readonly snapshotRetention: number;
+  protected readonly failureInjector?: (stage: StorageMutationStage) => void;
+  private snapshotSequence = 0;
+  protected constructor(options: StorageOptions = {}) {
+    this.now = options.now ?? (() => new Date());
+    this.snapshotRetention = options.snapshotRetention ?? DEFAULT_SNAPSHOT_RETENTION;
+    this.failureInjector = options.failureInjector;
+  }
+  abstract clearWorkspace(id: string): Promise<StorageResult<void>>;
+  abstract cleanup(now?: Date): Promise<StorageResult<StorageCleanupResult>>;
+  abstract close(): void;
+  protected fail(stage: StorageMutationStage): void {
+    this.failureInjector?.(stage);
+  }
+  protected createWorkspace(
+    id: string,
+    domain: WorkspaceDocument,
+    existing?: WorkspaceRecord
+  ): WorkspaceRecord {
+    return {
+      id,
+      documentId: domain.meta.documentId ?? existing?.documentId ?? id,
+      schemaVersion: "1.1.0",
+      baseRevision: domain.meta.revision ?? existing?.baseRevision ?? 0,
+      dirty: false,
+      updatedAt: this.now().toISOString(),
+      domain: clone(domain),
+      ignoredIssueFingerprints: clone(existing?.ignoredIssueFingerprints ?? [])
+    };
+  }
+  protected createSnapshot(
+    workspace: WorkspaceRecord,
+    kind: SnapshotRecord["kind"]
+  ): SnapshotRecord {
+    const createdAt = this.now().toISOString();
+    this.snapshotSequence += 1;
+    return {
+      id: `snapshot:${workspace.id}:${createdAt}:${this.snapshotSequence}`,
+      workspaceId: workspace.id,
+      kind,
+      createdAt,
+      domain: clone(workspace.domain)
+    };
+  }
+  protected createImportSnapshot(workspace: WorkspaceRecord): SnapshotRecord {
+    return this.createSnapshot(workspace, "before_import");
+  }
+}
+
+export class StorageException extends Error {
+  constructor(
+    readonly kind: StorageError["kind"],
+    readonly operation: StorageOperation,
+    message: string
+  ) {
+    super(message);
+  }
+}
+export function asStorageError(operation: StorageOperation, error: unknown): StorageError {
+  if (error instanceof StorageException)
+    return { kind: error.kind, operation: error.operation, message: error.message };
+  return {
+    kind: error instanceof Error && error.name === "QuotaExceededError" ? "quota" : "operation",
+    operation,
+    message: error instanceof Error ? error.message : "Storage operation failed."
+  };
+}
+/** Maps a storage failure into the existing consumable Issue contract without UI dependencies. */
+export function storageErrorToIssue(error: StorageError): TripIssue {
+  const operation = error.operation.toUpperCase().replaceAll(".", "_");
+  return createTripIssue({
+    code: `STORAGE_${operation}_${error.kind.toUpperCase()}`,
+    severity: "error",
+    stage: "semantic",
+    messageKey: "storage.persistence.failed",
+    params: { operation: error.operation, kind: error.kind }
+  });
+}
+export function ok<T>(value: T): StorageResult<T> {
+  return { ok: true, value };
+}
+export function err(
+  kind: StorageError["kind"],
+  operation: StorageOperation,
+  message: string
+): StorageResult<never> {
+  return { ok: false, error: { kind, operation, message } };
+}
+export function clone<T>(value: T): T {
+  return structuredClone(value);
+}
+export function cloneOptional<T>(value: T | undefined): T | undefined {
+  return value === undefined ? undefined : clone(value);
+}
+export function cacheId(providerId: string, requestFingerprint: string): string {
+  return `${providerId}:${requestFingerprint}`;
+}
+export function sanitizeStoredImportPreview<
+  T extends { originalText?: string; originalTextTruncated?: boolean }
+>(preview: T, maximumBytes: number): T {
+  if (preview.originalText === undefined) return clone(preview);
+  const encoder = new TextEncoder();
+  if (encoder.encode(preview.originalText).byteLength <= maximumBytes) return clone(preview);
+  const characters = Array.from(preview.originalText);
+  let low = 0;
+  let high = characters.length;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (encoder.encode(characters.slice(0, middle).join("")).byteLength <= maximumBytes) low = middle;
+    else high = middle - 1;
+  }
+  return {
+    ...clone(preview),
+    originalText: characters.slice(0, low).join(""),
+    originalTextTruncated: true
+  };
+}

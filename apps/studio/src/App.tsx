@@ -1,9 +1,17 @@
 import { FIRST_GENERATION_PROMPTS } from "@slothtrip/prompts";
 import { TRIPSPEC_SCHEMA_VERSION } from "@slothtrip/schema";
+import { M3PersistenceProbe } from "./M3PersistenceProbe.js";
+
+const M3_E2E_PROBE_PREFIX = "e2e-m3-";
 
 const promptLanguages = FIRST_GENERATION_PROMPTS.map((prompt) => prompt.language).join(" / ");
 
 export function App() {
+  const parameters = new URLSearchParams(window.location.search);
+  const m3DatabaseName = parameters.get("m3-persistence-probe");
+  if (m3DatabaseName?.startsWith(M3_E2E_PROBE_PREFIX))
+    return <M3PersistenceProbe databaseName={m3DatabaseName} />;
+
   return (
     <main className="studio-shell">
       <section className="studio-card" aria-labelledby="studio-title">

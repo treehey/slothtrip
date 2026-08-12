@@ -1,0 +1,601 @@
+import "fake-indexeddb/auto";
+import Dexie from "dexie";
+import { exportTripSpec, type WorkspaceDocument } from "@slothtrip/core";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  AutosaveController,
+  AutosaveLifecycleAdapter,
+  DexieStorage,
+  MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES,
+  MemoryStorage,
+  createStorage,
+  storageErrorToIssue,
+  type StoredImportPreview,
+  type WorkspaceRecord
+} from "./index.js";
+
+let sequence = 0;
+const dbNames: string[] = [];
+
+afterEach(async () => {
+  vi.useRealTimers();
+  await Promise.all(dbNames.splice(0).map((name) => Dexie.delete(name)));
+});
+
+function databaseName(): string {
+  const name = `slothtrip-storage-test-${sequence++}`;
+  dbNames.push(name);
+  return name;
+}
+
+function workspace(title = "Original trip"): WorkspaceDocument {
+  return {
+    meta: { schemaVersion: "1.1.0", documentId: "document-1", revision: 4 },
+    trip: {
+      id: "trip-1",
+      title,
+      start_date: "2026-08-01",
+      end_date: "2026-08-01",
+      default_currency: "CNY"
+    },
+    travelersById: {},
+    placesById: {},
+    daysById: { "day-1": { id: "day-1", date: "2026-08-01" } },
+    dayOrder: ["day-1"],
+    itemsById: {},
+    itemOrderByDayId: { "day-1": [] },
+    transportSegmentsById: {},
+    candidatesById: {},
+    alternativeGroupsById: {},
+    expensesById: {},
+    tripExpenseIds: [],
+    rootExtensions: {}
+  };
+}
+
+function record(id = "workspace-1", title = "Original trip"): WorkspaceRecord {
+  return {
+    id,
+    documentId: "document-1",
+    schemaVersion: "1.1.0",
+    baseRevision: 4,
+    dirty: true,
+    updatedAt: "2026-08-01T00:00:00.000Z",
+    domain: workspace(title),
+    ignoredIssueFingerprints: ["ignore-1"]
+  };
+}
+
+function preview(id = "preview-1", title = "Imported trip"): StoredImportPreview {
+  return {
+    id,
+    source: { fileName: "trip.json", byteLength: 10 },
+    status: "conformant",
+    createdAt: "2026-08-01T00:00:00.000Z",
+    expiresAt: "2026-08-02T00:00:00.000Z",
+    normalizedCandidate: workspace(title),
+    issues: [],
+    repairs: []
+  };
+}
+
+describe("DexieStorage", () => {
+  it("migrates v1 workspaces and clones records at repository boundaries", async () => {
+    const name = databaseName();
+    const v1 = new Dexie(name);
+    v1.version(1).stores({
+      workspaces: "id, documentId, updatedAt",
+      snapshots: "id, workspaceId, createdAt",
+      importPreviews: "id, status, expiresAt",
+      providerCache: "id, [providerId+requestFingerprint], expiresAt",
+      settings: "key, updatedAt"
+    });
+    await v1.open();
+    const legacy = record();
+    delete (legacy as Partial<WorkspaceRecord>).ignoredIssueFingerprints;
+    await v1.table("workspaces").put(legacy);
+    v1.close();
+
+    const storage = new DexieStorage({ databaseName: name });
+    expect((await storage.open()).ok).toBe(true);
+    const loaded = await storage.workspaces.get("workspace-1");
+    expect(loaded).toMatchObject({ ok: true, value: { ignoredIssueFingerprints: [] } });
+    if (loaded.ok && loaded.value !== undefined) {
+      loaded.value.domain.trip.title = "changed outside storage";
+    }
+    const reloaded = await storage.workspaces.get("workspace-1");
+    expect(reloaded).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Original trip" } } }
+    });
+    storage.close();
+  });
+
+  it("persists all repositories and cleans expired previews/cache while retaining only recent snapshots", async () => {
+    let tick = 0;
+    const storage = new DexieStorage({
+      databaseName: databaseName(),
+      snapshotRetention: 1,
+      now: () => new Date(`2026-08-01T00:00:0${tick++}.000Z`)
+    });
+    await storage.open();
+    expect((await storage.workspaces.save(record())).ok).toBe(true);
+    expect((await storage.importPreviews.save(preview("expired"))).ok).toBe(true);
+    expect(
+      (
+        await storage.importPreviews.save({
+          ...preview("fresh"),
+          expiresAt: "2026-08-03T00:00:00.000Z"
+        })
+      ).ok
+    ).toBe(true);
+    expect(
+      (
+        await storage.providerCache.save({
+          id: "cache-old",
+          providerId: "fake",
+          requestFingerprint: "old",
+          value: { route: [1] },
+          createdAt: "2026-08-01T00:00:00.000Z",
+          expiresAt: "2026-08-01T00:00:00.000Z"
+        })
+      ).ok
+    ).toBe(true);
+    expect(
+      (
+        await storage.providerCache.save({
+          id: "cache-new",
+          providerId: "fake",
+          requestFingerprint: "new",
+          value: { route: [2] },
+          createdAt: "2026-08-01T00:00:00.000Z",
+          expiresAt: "2026-08-03T00:00:00.000Z"
+        })
+      ).ok
+    ).toBe(true);
+    await storage.snapshots.create({
+      id: "old",
+      workspaceId: "workspace-1",
+      kind: "manual",
+      createdAt: "2026-08-01T00:00:00.000Z",
+      domain: workspace()
+    });
+    await storage.snapshots.create({
+      id: "new",
+      workspaceId: "workspace-1",
+      kind: "manual",
+      createdAt: "2026-08-01T00:01:00.000Z",
+      domain: workspace("New")
+    });
+
+    const cleaned = await storage.cleanup(new Date("2026-08-02T00:00:00.000Z"));
+    expect(cleaned).toMatchObject({
+      ok: true,
+      value: { importPreviews: 1, providerCache: 1, snapshots: 0 }
+    });
+    expect(await storage.importPreviews.get("expired")).toMatchObject({
+      ok: true,
+      value: undefined
+    });
+    expect(await storage.providerCache.get("fake", "old")).toMatchObject({
+      ok: true,
+      value: undefined
+    });
+    expect(await storage.providerCache.get("fake", "new")).toMatchObject({
+      ok: true,
+      value: { value: { route: [2] } }
+    });
+    expect(await storage.snapshots.list("workspace-1")).toMatchObject({
+      ok: true,
+      value: [{ id: "new" }]
+    });
+    storage.close();
+  });
+
+  it("commits snapshot, workspace, preview, and recency atomically", async () => {
+    const storage = new DexieStorage({
+      databaseName: databaseName(),
+      now: () => new Date("2026-08-01T00:00:00.000Z")
+    });
+    await storage.open();
+    await storage.workspaces.save(record());
+    await storage.settings.set({
+      key: "recentWorkspaceId",
+      value: "workspace-1",
+      updatedAt: "2026-08-01T00:00:00.000Z"
+    });
+    await storage.importPreviews.save(preview());
+
+    const committed = await storage.workspaces.commitImport({ previewId: "preview-1" });
+    expect(committed).toMatchObject({
+      ok: true,
+      value: { id: "workspace-1", domain: { trip: { title: "Imported trip" } }, dirty: false }
+    });
+    expect(await storage.snapshots.list("workspace-1")).toMatchObject({
+      ok: true,
+      value: [{ kind: "before_import", domain: { trip: { title: "Original trip" } } }]
+    });
+    expect(await storage.importPreviews.get("preview-1")).toMatchObject({
+      ok: true,
+      value: { status: "committed" }
+    });
+    expect(await storage.workspaces.getMostRecent()).toMatchObject({
+      ok: true,
+      value: { id: "workspace-1" }
+    });
+    storage.close();
+  });
+
+  it("restores a snapshot after preserving the current workspace, and clears owned snapshots", async () => {
+    const storage = new DexieStorage({ databaseName: databaseName(), snapshotRetention: 3 });
+    await storage.open();
+    await storage.workspaces.save(record("workspace-1", "Current"));
+    await storage.snapshots.create({
+      id: "restore-target",
+      workspaceId: "workspace-1",
+      kind: "manual",
+      createdAt: "2026-08-01T00:00:00.000Z",
+      domain: workspace("Restored")
+    });
+    expect(await storage.snapshots.restore("restore-target")).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Restored" } } }
+    });
+    expect(await storage.snapshots.list("workspace-1")).toMatchObject({
+      ok: true,
+      value: expect.arrayContaining([{ kind: "before_restore", domain: { trip: { title: "Current" } } }])
+    });
+    await storage.settings.set({
+      key: "recentWorkspaceId",
+      value: "workspace-1",
+      updatedAt: "2026-08-01T00:00:00.000Z"
+    });
+    expect(await storage.clearWorkspace("workspace-1")).toMatchObject({ ok: true });
+    expect(await storage.workspaces.get("workspace-1")).toMatchObject({
+      ok: true,
+      value: undefined
+    });
+    expect(await storage.snapshots.list("workspace-1")).toMatchObject({ ok: true, value: [] });
+    expect(await storage.settings.get("recentWorkspaceId")).toMatchObject({
+      ok: true,
+      value: undefined
+    });
+    storage.close();
+  });
+
+  it.each([
+    "before-snapshot",
+    "after-snapshot",
+    "after-workspace",
+    "after-preview",
+    "after-settings",
+    "before-retention"
+  ] as const)("rolls every import write back when %s fails", async (stage) => {
+    const storage = new DexieStorage({
+      databaseName: databaseName(),
+      failureInjector: (current) => {
+        if (current === stage) throw new Error(`injected ${stage}`);
+      }
+    });
+    await storage.open();
+    await storage.workspaces.save(record());
+    await storage.settings.set({
+      key: "recentWorkspaceId",
+      value: "workspace-1",
+      updatedAt: "2026-08-01T00:00:00.000Z"
+    });
+    await storage.importPreviews.save(preview());
+
+    expect(await storage.workspaces.commitImport({ previewId: "preview-1" })).toMatchObject({
+      ok: false,
+      error: { operation: "workspace.commitImport" }
+    });
+    expect(await storage.workspaces.get("workspace-1")).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Original trip" } } }
+    });
+    expect(await storage.snapshots.list("workspace-1")).toMatchObject({ ok: true, value: [] });
+    expect(await storage.importPreviews.get("preview-1")).toMatchObject({
+      ok: true,
+      value: { status: "conformant" }
+    });
+    expect(await storage.workspaces.getMostRecent()).toMatchObject({
+      ok: true,
+      value: { id: "workspace-1" }
+    });
+    storage.close();
+  });
+});
+
+describe("memory fallback", () => {
+  it("keeps a workspace editable and exportable without claiming persistence", async () => {
+    const fallback = await createStorage({ forceMemory: true });
+    expect(fallback.kind).toBe("memory");
+    expect(fallback.unavailableReason?.kind).toBe("unavailable");
+    const memory = fallback.repositories as MemoryStorage;
+    const saved = await memory.workspaces.save(record());
+    expect(saved.ok).toBe(true);
+    const loaded = await memory.workspaces.get("workspace-1");
+    expect(loaded).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Original trip" } } }
+    });
+    if (loaded.ok && loaded.value !== undefined) loaded.value.domain.trip.title = "Still editable";
+    const exported = exportTripSpec({
+      workspace: loaded.ok && loaded.value !== undefined ? loaded.value.domain : workspace(),
+      baseDocument: {
+        schema_version: "1.1.0",
+        document_id: "document-1",
+        revision: 4,
+        trip: workspace().trip,
+        places: [],
+        days: [{ id: "day-1", date: "2026-08-01", items: [] }]
+      },
+      changed: true,
+      now: () => "2026-08-01T00:00:00.000Z"
+    });
+    expect(exported.status).toBe("exportable");
+    expect(exported.json).toContain("Still editable");
+  });
+
+  it.each([
+    [
+      "dexie",
+      async () => {
+        const storage = new DexieStorage({ databaseName: databaseName() });
+        await storage.open();
+        return storage;
+      }
+    ],
+    ["memory", async () => new MemoryStorage()]
+  ] as const)("uses the provider/request compound cache identity in %s", async (_kind, create) => {
+    const storage = await create();
+    await storage.providerCache.save({
+      id: "opaque-primary-key",
+      providerId: "fake",
+      requestFingerprint: "same-request",
+      value: { route: "cached" },
+      createdAt: "2026-08-01T00:00:00.000Z",
+      expiresAt: "2027-08-02T00:00:00.000Z"
+    });
+    expect(await storage.providerCache.get("fake", "same-request")).toMatchObject({
+      ok: true,
+      value: { id: "opaque-primary-key", value: { route: "cached" } }
+    });
+    await storage.providerCache.save({
+      id: "replacement-primary-key",
+      providerId: "fake",
+      requestFingerprint: "same-request",
+      value: { route: "replacement" },
+      createdAt: "2026-08-01T00:01:00.000Z",
+      expiresAt: "2027-08-02T00:00:00.000Z"
+    });
+    expect(await storage.providerCache.get("fake", "same-request")).toMatchObject({
+      ok: true,
+      value: { id: "replacement-primary-key", value: { route: "replacement" } }
+    });
+    storage.close();
+  });
+
+  it.each([
+    [
+      "dexie",
+      async () => {
+        const storage = new DexieStorage({ databaseName: databaseName(), snapshotRetention: 1 });
+        await storage.open();
+        return storage;
+      }
+    ],
+    ["memory", async () => new MemoryStorage({ snapshotRetention: 1 })]
+  ] as const)("retains snapshots independently per workspace in %s", async (_kind, create) => {
+    const storage = await create();
+    for (const snapshot of [
+      { id: "one-old", workspaceId: "one", createdAt: "2026-08-01T00:00:00.000Z" },
+      { id: "one-new", workspaceId: "one", createdAt: "2026-08-01T00:01:00.000Z" },
+      { id: "two-only", workspaceId: "two", createdAt: "2026-08-01T00:02:00.000Z" }
+    ])
+      await storage.snapshots.create({
+        ...snapshot,
+        kind: "manual",
+        domain: workspace(snapshot.id)
+      });
+    expect(await storage.snapshots.list("one")).toMatchObject({
+      ok: true,
+      value: [{ id: "one-new" }]
+    });
+    expect(await storage.snapshots.list("two")).toMatchObject({
+      ok: true,
+      value: [{ id: "two-only" }]
+    });
+    storage.close();
+  });
+
+  it.each([
+    [
+      "dexie",
+      async () => {
+        const storage = new DexieStorage({ databaseName: databaseName() });
+        await storage.open();
+        return storage;
+      }
+    ],
+    ["memory", async () => new MemoryStorage()]
+  ] as const)("bounds persisted original import text in %s", async (_kind, create) => {
+    const storage = await create();
+    const saved = await storage.importPreviews.save({
+      ...preview("large-preview"),
+      originalText: "旅".repeat(MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES)
+    });
+    expect(saved).toMatchObject({ ok: true, value: { originalTextTruncated: true } });
+    if (saved.ok) {
+      expect(new TextEncoder().encode(saved.value.originalText ?? "").byteLength).toBeLessThanOrEqual(
+        MAX_STORED_IMPORT_PREVIEW_TEXT_BYTES
+      );
+    }
+    storage.close();
+  });
+
+  it.each([
+    "before-snapshot",
+    "after-snapshot",
+    "after-workspace",
+    "after-preview",
+    "after-settings",
+    "before-retention"
+  ] as const)("rolls every import write back in memory when %s fails", async (stage) => {
+    const storage = new MemoryStorage({
+      failureInjector: (current) => {
+        if (current === stage) throw new Error(`injected ${stage}`);
+      }
+    });
+    await storage.workspaces.save(record());
+    await storage.settings.set({
+      key: "recentWorkspaceId",
+      value: "workspace-1",
+      updatedAt: "2026-08-01T00:00:00.000Z"
+    });
+    await storage.importPreviews.save(preview());
+    expect(await storage.workspaces.commitImport({ previewId: "preview-1" })).toMatchObject({
+      ok: false,
+      error: { operation: "workspace.commitImport" }
+    });
+    expect(await storage.workspaces.get("workspace-1")).toMatchObject({
+      ok: true,
+      value: { domain: { trip: { title: "Original trip" } } }
+    });
+    expect(await storage.snapshots.list("workspace-1")).toMatchObject({ ok: true, value: [] });
+    expect(await storage.importPreviews.get("preview-1")).toMatchObject({
+      ok: true,
+      value: { status: "conformant" }
+    });
+    expect(await storage.workspaces.getMostRecent()).toMatchObject({
+      ok: true,
+      value: { id: "workspace-1" }
+    });
+  });
+});
+
+describe("AutosaveController and lifecycle adapter", () => {
+  it("debounces saves for 750ms without changing the workspace revision", async () => {
+    vi.useFakeTimers();
+    const current = record();
+    const save = vi.fn(async (saved: WorkspaceRecord) => ({ ok: true as const, value: saved }));
+    const controller = new AutosaveController({
+      repository: { save },
+      getWorkspace: () => current,
+      durability: "durable"
+    });
+    controller.schedule();
+    controller.schedule();
+    await vi.advanceTimersByTimeAsync(749);
+    expect(save).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0]?.[0].domain.meta.revision).toBe(4);
+    controller.dispose();
+  });
+
+  it("flushes on pagehide and hidden visibility, and reports failure rather than saved", async () => {
+    const listeners = new Map<string, EventListener>();
+    const target = {
+      addEventListener: (type: string, listener: EventListener) => listeners.set(type, listener),
+      removeEventListener: (type: string) => listeners.delete(type)
+    };
+    const document = { ...target, visibilityState: "visible" };
+    const statuses: string[] = [];
+    const controller = new AutosaveController({
+      repository: {
+        save: async () => ({
+          ok: false as const,
+          error: { kind: "quota", operation: "workspace.save", message: "full" }
+        })
+      },
+      getWorkspace: () => record(),
+      onStatus: (status) => statuses.push(status)
+    });
+    const lifecycle = new AutosaveLifecycleAdapter(controller, target, document);
+    lifecycle.start();
+    controller.schedule();
+    listeners.get("pagehide")?.(new Event("pagehide"));
+    await Promise.resolve();
+    document.visibilityState = "hidden";
+    controller.schedule();
+    listeners.get("visibilitychange")?.(new Event("visibilitychange"));
+    await Promise.resolve();
+    expect(statuses).toEqual(["saving", "failed", "saving", "failed"]);
+    lifecycle.dispose();
+    expect(listeners.size).toBe(0);
+  });
+
+  it("never labels a memory fallback write as durable saved", async () => {
+    const statuses: string[] = [];
+    const memory = new MemoryStorage();
+    const controller = new AutosaveController({
+      repository: memory.workspaces,
+      getWorkspace: () => record(),
+      onStatus: (status) => statuses.push(status)
+    });
+    controller.schedule();
+    await controller.flush();
+    expect(statuses).toEqual(["saving", "unsaved"]);
+    expect(await memory.workspaces.get("workspace-1")).toMatchObject({
+      ok: true,
+      value: { id: "workspace-1" }
+    });
+  });
+
+  it("maps a failed save to a stable issue while the in-memory workspace remains editable and exportable", async () => {
+    const current = record("workspace-1", "Before failure");
+    const failure = { kind: "quota" as const, operation: "workspace.save" as const, message: "full" };
+    const controller = new AutosaveController({
+      repository: { save: async () => ({ ok: false as const, error: failure }) },
+      getWorkspace: () => current
+    });
+    controller.schedule();
+    expect(await controller.flush()).toMatchObject({ ok: false, error: failure });
+    expect(storageErrorToIssue(failure)).toMatchObject({
+      code: "STORAGE_WORKSPACE_SAVE_QUOTA",
+      severity: "error",
+      stage: "semantic",
+      messageKey: "storage.persistence.failed"
+    });
+    current.domain.trip.title = "Still editable after failure";
+    const exported = exportTripSpec({
+      workspace: current.domain,
+      baseDocument: {
+        schema_version: "1.1.0",
+        document_id: "document-1",
+        revision: 4,
+        trip: workspace().trip,
+        places: [],
+        days: [{ id: "day-1", date: "2026-08-01", items: [] }]
+      },
+      changed: true
+    });
+    expect(exported).toMatchObject({ status: "exportable" });
+    expect(exported.json).toContain("Still editable after failure");
+  });
+
+  it("does not report saved when a newer change is scheduled during an in-flight save", async () => {
+    let release: ((value: { ok: true; value: WorkspaceRecord }) => void) | undefined;
+    const statuses: string[] = [];
+    const controller = new AutosaveController({
+      repository: {
+        save: () =>
+          new Promise((resolve) => {
+            release = resolve;
+          })
+      },
+      getWorkspace: () => record(),
+      durability: "durable",
+      onStatus: (status) => statuses.push(status)
+    });
+    controller.schedule();
+    const first = controller.flush();
+    controller.schedule();
+    release?.({ ok: true, value: record() });
+    await first;
+    expect(statuses).toEqual(["saving"]);
+    controller.dispose();
+  });
+});
