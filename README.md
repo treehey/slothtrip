@@ -6,7 +6,7 @@ SlothTrip Studio 是一个地图与日程双向联动的可视化行程编排 We
 
 ## 当前状态
 
-**M3（本地持久化）已通过最终验收，可开始 M4。** M2 的纯领域 Workspace、DTO Mapper、不变量、编辑命令、Undo/Redo、交通失效、候选关系、导出门禁和往返验证均已就绪；M3 已覆盖 Dexie/内存 Repository、事务、自动保存、刷新恢复与降级。当前权威状态见 [M3 审查记录](docs/milestone-reviews/m3.md)。
+**M3（本地持久化）已通过最终验收，M4 实施方案已就绪。** M2 的纯领域 Workspace、DTO Mapper、不变量、编辑命令、Undo/Redo、交通失效、候选关系、导出门禁和往返验证均已就绪；M3 已覆盖 Dexie/内存 Repository、事务、自动保存、刷新恢复与降级。当前权威状态见 [M3 审查记录](docs/milestone-reviews/m3.md)，下一步按 [M4 Studio Shell 执行方案](planning/m4-studio-shell-execution-plan.md) 从 M4-A 开始。
 
 开工入口见 [START-HERE.md](START-HERE.md)，文档地图与权威边界见 [docs/README.md](docs/README.md)。
 
@@ -30,7 +30,7 @@ M0 已按架构建立 `apps/`、`packages/`、`tooling/`、工作区配置和 CI
 1. 使用 Node.js 22 LTS（至少 22.12）和 pnpm 10。
 2. 完整阅读 [START-HERE.md](START-HERE.md) 指定的规范源。
 3. 查看已通过的 [M2 审查记录](docs/milestone-reviews/m2.md)。
-4. 查阅 [M3 审查记录](docs/milestone-reviews/m3.md)，然后按 [P0 开发计划 v0.2](planning/slothtrip-p0-devplan-v0.2.md) 开始 M4。
+4. 查阅 [M3 审查记录](docs/milestone-reviews/m3.md)，然后按 [M4 Studio Shell 执行方案](planning/m4-studio-shell-execution-plan.md) 实施 M4-A—M4-F。
 
 ## 开发环境
 

@@ -2,6 +2,8 @@
 
 前置条件：M3 退出标准通过；PRD v0.3 与 P0 开发计划 v0.2 已成为当前规范源。
 
+执行前完整阅读 `planning/m4-studio-shell-execution-plan.md`。该文件把 M4 拆分为 M4-A—M4-F，并冻结 Studio Runtime、共享 UI 状态、Core 命令补齐、测试和提交边界。实施期间持续维护 `codex/m4-execution.md`。
+
 只执行 **M4：Studio Shell 与编排基础**。在不依赖在线地图 Provider 的条件下，把 M1–M3 连接成真实可操作的工作区，并为 M5 的地图—时间线联动建立共享 UI 状态。
 
 M4 不是最终产品体验，不得把长期无地图界面包装成完整 SlothTrip。
@@ -13,6 +15,8 @@ M4 不是最终产品体验，不得把长期无地图界面包装成完整 Slot
 - 审计时间、预算、来源、预约和保护字段是否已有类型化领域命令；缺失时只补 M4 必需的最小命令与 Core 测试，UI 不得直接修改 Domain；
 - 导入预览、正式 Workspace、UI 状态和 Autosave 状态保持分层；
 - 独立原型只作视觉与交互参考，不复制其 standalone state。
+- React View 只能发送 Studio intents、读取 selectors；不得直接调用 Repository、Autosave、Importer、Core command 或 Redux slice action；
+- 先完成 M4-A 的 Core 命令和 Studio Runtime 契约，再开始页面实现。
 
 ## 视觉方向
 
@@ -64,3 +68,5 @@ M4 不是最终产品体验，不得把长期无地图界面包装成完整 Slot
 ```
 
 全过程不依赖在线地图。完成后运行完整 unit、component、E2E、`pnpm check` 与 `pnpm build`，再执行里程碑审查。
+
+M4-A—M4-F 每个独立阶段都必须先验证、再提交；M4 未通过双轴审查前不得进入 M5。

@@ -2,8 +2,8 @@
   "project": "SlothTrip",
   "plan_version": "0.2",
   "schema_version": "1.1.0",
-  "status": "m3_complete",
-  "next_gate": "Execute and review M4 Studio Shell / planning foundation against the v0.2 plan.",
+  "status": "m4_ready",
+  "next_gate": "Complete M4-A contracts and engineering foundation from planning/m4-studio-shell-execution-plan.md.",
   "start_milestone": "M4",
   "milestones": [
     {

@@ -17,6 +17,8 @@ SlothTrip 是产品品牌；TripSpec 是开放行程文件格式与 Schema 名�
 
 当前实施状态见 [M3 审查记录](milestone-reviews/m3.md)。M0–M3 均已通过；下一阶段是 M4 Studio Shell 与编排基础。
 
+M4 的实施顺序、模块边界、测试矩阵和分阶段提交见 [M4 Studio Shell 执行方案](../planning/m4-studio-shell-execution-plan.md)。
+
 ## 权威边界
 
 文档冲突不使用简单的“后一份覆盖前一份”，而按问题类型判断：
@@ -46,7 +48,7 @@ SlothTrip 是产品品牌；TripSpec 是开放行程文件格式与 Schema 名�
 | M2 工作区领域核心               | 通过（本地） | [M2 审查记录](milestone-reviews/m2.md)                                                          |
 | M3 本地持久化                   | 通过         | [M3 审查记录](milestone-reviews/m3.md)                                                          |
 
-因此当前结论是：**M3 退出标准已通过，按 P0 开发计划 v0.2 开始 M4。**
+因此当前结论是：**M3 退出标准已通过，M4 方案已冻结，从 M4-A 契约与工程基础开始。**
 
 ## 归档
 
