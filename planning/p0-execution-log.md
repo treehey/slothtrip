@@ -47,6 +47,7 @@
 - [x] 按 `codex/03-storage-m3.md` 实施本地持久化，并完成最终独立复验（`2d98d9b`）。
 - [x] 完成 `planning/m4-studio-shell-execution-plan.md`，冻结 Studio Runtime、共享 UI 状态、Core 命令补齐和 M4-A—M4-F 的验证/提交边界。
 - [x] 吸收 v0.3.2 竞品修订并完成 r1 整理：区分 P0 整文件往返与 P1 安全重导入，冻结可靠性派生规则、透明 repair 和 M5 Today / Next 范围。
+- [x] 复核 ViaMate 当前站点并把“两阶段 AI 商讨/生成”从研究结论落实为 M4 首页路径、共享提示词资产和可验证的导入衔接；不引入内置 AI。
 - [ ] 执行 M4-A 契约与工程基础；不提前进入 M5 地图或 Provider SDK。
 
 ## 执行约定
@@ -81,3 +82,7 @@ SlothTrip 的当前主定位是地图与日程双向联动的可视化行程编�
 ### D-006：Human ↔ Agent 是渐进产品原则，不伪装为 P0 安全合并
 
 PRD v0.3.2 将 TripSpec 固定为 Studio 与可选 Skill 之间唯一正式的数据交换契约。P0 只承诺完整文件导出、隔离 Preview 和人工确认；按 stable ID 比较、旅行语义修改摘要及 locked/booked/paid 保护属于 P1 安全重导入。可靠性标签仅由现有领域事实保守派生，不替代时间精度、route status、booking/payment/protection，也不新增第二套可编辑真值。M8 Skill Preview 是 M7 发布后的独立 Companion Track，不阻塞 P0。
+
+### D-007：两阶段 AI 引导是本地复制流程，不是 Studio 内置 AI
+
+M4 首页把“试用示例、和 AI 一起规划、导入已有行程”作为三条用户路径。“和 AI 一起规划”先复制只商讨可读方案的提示词，用户确认后再在同一个外部 AI 对话中复制 TripSpec 生成指令，最后回到 Studio 导入。Studio 不读取对话、不发送旅行资料、不判断外部 AI 是否完成；已有文件或本地草稿的用户可以跳过该流程。这样吸收 ViaMate 的低门槛引导，但不改变本地优先、无模型依赖和 TripSpec 契约边界。

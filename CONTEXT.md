@@ -22,6 +22,10 @@ _Avoid_: Preview、地图状态、第二份行程
 
 ## Exchange And Import
 
+**Two-stage AI Guidance**:
+P0 中可选的本地引导：先复制提示词与外部 AI 商讨可读方案，用户确认后再在同一对话中复制 TripSpec 生成指令，最后回到 Studio 导入。Studio 不调用模型或读取外部对话。
+_Avoid_: 内置 AI、自动生成流程、已验证的外部任务状态
+
 **Full-file Round-trip**:
 P0 将完整 TripSpec 导出后重新进入隔离 Preview 的往返；确认前不覆盖 Workspace，但不比较新旧版本或自动保护合并。
 _Avoid_: 安全重导入、安全合并

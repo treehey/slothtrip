@@ -54,4 +54,4 @@ M3 已在上述纯领域层外完成：
 - Autosave、失败状态和安全内存降级；
 - 最终审查记录见 `docs/milestone-reviews/m3.md`。
 
-当前 M4 只建设 Studio Shell、Plan View、导入/导出 UI、可靠性展示、编辑编排和响应式基础。真实地图、Provider、Today / Next 属于 M5；语义修改摘要和安全重导入属于 P1；Skill Preview 属于 M7 发布后的 M8。
+当前 M4 只建设 Studio Shell、Plan View、导入/导出 UI、两阶段外部 AI 复制引导、可靠性展示、编辑编排和响应式基础。该引导不调用模型或读取外部对话，已有 TripSpec 的用户可以跳过。真实地图、Provider、Today / Next 属于 M5；语义修改摘要和安全重导入属于 P1；Skill Preview 属于 M7 发布后的 M8。

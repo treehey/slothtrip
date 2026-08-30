@@ -218,7 +218,7 @@
         },
         {
           "id": "T4.2",
-          "title": "示例与提示词 UI",
+          "title": "示例与两阶段提示词引导",
           "depends_on": ["T4.1", "T0.4"]
         },
         {
@@ -268,6 +268,8 @@
         }
       ],
       "exit_criteria": [
+        "landing clearly separates example, guided AI planning and existing-itinerary import without requiring Schema knowledge",
+        "two-stage discussion and generation prompts come from the shared prompt package, can be exited, and lead back to import without calling an external AI",
         "file and pasted structured content use the same safe import pipeline",
         "ambiguous syntax repair is blocked while each accepted repair remains visible and source locations remain mapped",
         "reliability labels are selector-derived and remain distinct from time precision, route status, booking, payment and protection",

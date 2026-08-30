@@ -12,7 +12,9 @@
 
 ## 1. 目标与退出判断
 
-M4 要把 M1 Importer、M2 Workspace Core、M3 Storage 连接成一个真实可操作的本地优先 Studio。完成时，用户无需在线地图即可完成：
+M4 要把 M1 Importer、M2 Workspace Core、M3 Storage 连接成一个真实可操作的本地优先 Studio。首页同时提供“试用示例、和 AI 一起规划、导入已有行程”三条可区分且可互相返回的入口；AI 路径只提供两阶段复制引导，不内置或调用模型。
+
+完成时，用户无需在线地图即可完成：
 
 ```text
 打开示例
@@ -73,6 +75,11 @@ interface StudioRuntime {
 ```ts
 type StudioIntent =
   | { type: "open-example" }
+  | {
+      type: "copy-official-prompt";
+      phase: "discuss" | "generate" | "repair";
+      language: "zh-CN" | "en";
+    }
   | { type: "import-content"; source: StructuredInputSource }
   | { type: "confirm-import"; decision: ImportConfirmation }
   | { type: "select-day"; dayId: string }
@@ -141,6 +148,7 @@ interface StudioState {
 | seam       | production adapter                            | test adapter                     | 说明                               |
 | ---------- | --------------------------------------------- | -------------------------------- | ---------------------------------- |
 | Storage    | `createStorage()` 返回的 Dexie/Memory backend | `MemoryStorage`                  | 已存在两个真实 adapters，直接复用  |
+| Clipboard  | `navigator.clipboard.writeText`               | 捕获提示词文本的 memory adapter  | 复制失败返回可理解 outcome         |
 | Download   | Blob + object URL + `<a download>`            | 捕获文件名/文本的 memory adapter | 浏览器 side effect 不进入 reducers |
 | Clock / ID | `Date` + secure UUID                          | 固定 clock / deterministic ID    | 命令、导出与 E2E 可重复            |
 
@@ -236,11 +244,13 @@ apps/studio/src/
 
 ### Landing
 
-- 打开官方示例；
-- 导入 JSON/YAML 文件；
-- 粘贴结构化内容；
+- 三个主入口按用户目标组织：打开官方示例、和 AI 一起规划、导入已有行程；
+- “和 AI 一起规划”使用两个顺序阶段：先复制只商讨可读方案且禁止 JSON 的提示词，用户确认方案后再复制要求同一对话生成完整 TripSpec 的指令；
+- 每个阶段说明目的、完成条件和下一步；阶段 2 明确回到 Studio 导入，Schema 版本放在高级信息中；
+- Studio 不读取外部对话、不发送旅行资料，也不把用户进入阶段 2 视为外部 AI 已完成任务；
+- “导入已有行程”下提供 JSON/YAML 文件与结构化内容粘贴；
 - 打开最近本地草稿；
-- 中英文官方提示词与复制入口；Schema 版本只放高级信息。
+- 任意引导阶段均可退出，已有 TripSpec 的用户不必经过 AI 路径。
 
 ### Workspace Shell
 
@@ -312,12 +322,14 @@ M4-A 做一次受控兼容性验证并锁入 pnpm lockfile：
 交付：
 
 - 示例入口；
+- 扩展 `@slothtrip/prompts`：中英文 discussion prompt 与 generation directive 使用稳定 ID、当前 Schema 元数据和单一导出源；discussion 明确不生成 JSON，generation 明确在同一对话继续并输出完整 JSON；
+- 两阶段引导 UI、Clipboard adapter、复制成功/失败反馈，以及回到导入入口的衔接；
 - 文件导入与结构化粘贴；
 - 严格 fence 清理与 token-aware syntax repair；
 - Preview 分类、Issue/repair/确认 UI；
 - 原子 commit 后进入 Workspace。
 
-验证：Importer integration、Component tests、blocked 不可提交、recovered 精确确认。
+验证：Prompt contract、Clipboard adapter、两阶段 Component/Playwright 流程、Importer integration、blocked 不可提交、recovered 精确确认。
 
 建议提交：`feat(studio): add safe import and preview flow`。
 
@@ -369,7 +381,7 @@ M4-A 做一次受控兼容性验证并锁入 pnpm lockfile：
 | 原任务                | 落地阶段               | 验收证据                                              |
 | --------------------- | ---------------------- | ----------------------------------------------------- |
 | T4.1 App Shell        | M4-B、M4-D、M4-E、M4-F | 启动/恢复集成测试、Shell Component、完整 E2E          |
-| T4.2 示例与提示词     | M4-C                   | 示例、双语复制和修复入口 Component tests              |
+| T4.2 示例与两阶段引导 | M4-C                   | Prompt contract、双语分阶段复制、退出/导入衔接测试    |
 | T4.3 结构化内容粘贴   | M4-C                   | JSON/YAML/fence/token-aware repair/行列映射测试       |
 | T4.4 导入预览 UI      | M4-C                   | conformant/recovered/blocked 与原子提交测试           |
 | T4.5 Plan View 基础   | M4-D                   | 日期、日程、候选、Inspector、共享选择 Component tests |
@@ -384,18 +396,19 @@ M5 前置合同由 `selection.currentDayId`、`selection.selectedItemId`、`sele
 
 ## 11. 测试矩阵
 
-| 层级                | 必测范围                                                                                                   |
-| ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Core unit           | 新命令成功/拒绝、patches、Undo/Redo、invariants、round-trip、可靠性 selectors                              |
-| Runtime integration | bootstrap、intent/outcome、MemoryStorage、Autosave、syntax repair、Preview commit、export adapter、dispose |
-| Component           | Landing、file/paste、Preview 状态、Plan cards、Inspector、可靠性/业务状态、Issue、保存状态、键盘替代       |
-| E2E                 | 官方示例到导出/重新导入的完整退出流程；刷新恢复；blocked import；移动端 smoke                              |
+| 层级                | 必测范围                                                                                                                     |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Core unit           | 新命令成功/拒绝、patches、Undo/Redo、invariants、round-trip、可靠性 selectors                                                |
+| Runtime integration | bootstrap、intent/outcome、MemoryStorage、Autosave、prompt clipboard、syntax repair、Preview commit、export adapter、dispose |
+| Component           | Landing 三路径、两阶段提示词、file/paste、Preview、Plan cards、Inspector、可靠性/业务状态、Issue、保存状态、键盘替代         |
+| E2E                 | 两阶段引导到粘贴 Preview；官方示例到导出/重新导入；刷新恢复；blocked import；移动端 smoke                                    |
 
 E2E 使用仅接受 `e2e-m4-*` 数据库名的依赖注入，禁止污染正常产品数据库。
 
 ## 12. 退出清单
 
 - [ ] M4-A Core 命令和 Runtime interface 已冻结；
+- [ ] 首页三条路径清晰；两阶段提示词来自单一源、可退出且能衔接导入，不调用外部 AI；
 - [ ] 文件与粘贴共用 M1 安全流水线；
 - [ ] Preview 与 Workspace 隔离，fatal 不可绕过；
 - [ ] 歧义 syntax repair blocked；每项自动修复可见且原文/行列映射保留；
