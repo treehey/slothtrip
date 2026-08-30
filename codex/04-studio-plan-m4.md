@@ -1,6 +1,6 @@
 # Codex Prompt 04 — SlothTrip M4 Studio Shell 与编排基础
 
-前置条件：M3 退出标准通过；PRD v0.3 与 P0 开发计划 v0.2 已成为当前规范源。
+前置条件：M3 退出标准通过；PRD v0.3.2 与 P0 开发计划 v0.4 已成为当前规范源。
 
 执行前完整阅读 `planning/m4-studio-shell-execution-plan.md`。该文件把 M4 拆分为 M4-A—M4-F，并冻结 Studio Runtime、共享 UI 状态、Core 命令补齐、测试和提交边界。实施期间持续维护 `codex/m4-execution.md`。
 
@@ -12,6 +12,7 @@ M4 不是最终产品体验，不得把长期无地图界面包装成完整 Slot
 
 - 明确 Map/Plan 共用的 `currentDayId`、`selectedItemId` 与模式状态；
 - UI 只通过 M2 Commands 和 Selectors 修改/读取领域状态；
+- 可靠性展示只从现有 Geo/Transport/Money/Booking 字段派生；时间没有来源字段，不得猜测标签；
 - 审计时间、预算、来源、预约和保护字段是否已有类型化领域命令；缺失时只补 M4 必需的最小命令与 Core 测试，UI 不得直接修改 Domain；
 - 导入预览、正式 Workspace、UI 状态和 Autosave 状态保持分层；
 - 独立原型只作视觉与交互参考，不复制其 standalone state。
@@ -30,10 +31,12 @@ M4 不是最终产品体验，不得把长期无地图界面包装成完整 Slot
 
 - 首页、示例、官方提示词与修复提示词；
 - JSON/YAML 文件导入和结构化内容粘贴；
-- Markdown 代码围栏清理，粘贴输入复用 M1 安全流水线；
+- 严格单一 Markdown 代码围栏清理，以及 token-aware BOM/comment/trailing-comma 等无歧义 repair；
+- 每项 repair 可见并保持原文行列映射；歧义输入 blocked；
 - conformant/recovered/blocked 导入预览与原子提交；
 - Plan View、日期导航、日程、交通段与项目详情；
 - 候选池、预算、来源、预约、付款和保护状态；
+- 已确认/参考/估算/待确认的保守展示映射，且与付款、预约、保护、route status 和时间精度并存；
 - 上下文 Issue 与问题中心；
 - dnd-kit 排序、跨日移动、候选加入/退回及非拖拽替代操作；
 - Undo/Redo UI、保存状态、刷新恢复、JSON 导出；
@@ -45,6 +48,7 @@ M4 不是最终产品体验，不得把长期无地图界面包装成完整 Slot
 - 不硬编码清远为唯一业务路径；
 - Issue 从统一模型读取，Fatal 不可绕过；
 - 粘贴内容与文件导入使用相同安全限制；
+- 不用正则删除注释、替换 URL/字符串或猜测智能引号；
 - 不调用模型，不实现任意自然语言解析；
 - Map Mode 暂无地图时不能阻塞产品；
 - 不引入实时 Provider；

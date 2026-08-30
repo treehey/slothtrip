@@ -9,6 +9,7 @@
 - Chromium、Firefox、WebKit 主流程 E2E；
 - 文件与结构化内容粘贴、recovered/blocked、原子提交；
 - Plan 编排、Map/Plan 双向定位、地图降级；
+- Today / Next 读取同一 Workspace，可靠性标签与时间精度、路线、预约、付款和保护状态保持独立；
 - Undo/Redo、刷新恢复、导出和无损往返；
 - 14 日、100 Place、500 Item 性能验证；
 - 键盘、焦点、Dialog/Popover/Sheet、非颜色状态、触控目标和 reduced motion；
@@ -37,3 +38,5 @@ README 与演示应优先展示：
 - 性能、无障碍、隐私和浏览器证据；
 - 已知限制与 M6 决策；
 - P0 是否可发布。
+
+M7 PASS 即完成 P0 发布门禁。M8 Skill Preview 是发布后的独立 Companion Track，不得反向阻塞或扩大本阶段。

@@ -19,6 +19,7 @@
 - 地图节点 → 时间线、时间线 → 地图的双向定位；
 - 轻量时间线排序、候选加入、正式项目退回；
 - 路线重绘或 stale、Issue 和预算/结束时间派生反馈；
+- 读取同一 Workspace 的 Today / Next 最小执行视图：当前日期、当前/下一项、时间、交通、预约/付款/保护、外部导航；
 - 桌面与移动端查看、reduced motion；
 - Provider failure 的 unit、component 与 Playwright 测试。
 
@@ -36,6 +37,7 @@
 - 不引入实时中国地图 SDK；
 - 不要求拖动地图节点改变业务顺序；
 - 候选、详情和问题不可在移动端同时覆盖主要内容。
+- Today / Next 不建立第二套 itinerary state，不读取实时位置，不接入实时天气；
 
 ## 核心 E2E
 
@@ -49,6 +51,7 @@
 → 加入一个候选地点
 → 查看预算和结束时间变化
 → 切换 Plan View 继续详细编辑
+→ 打开 Today / Next 查看下一站
 ```
 
 完成后运行完整 unit、component、E2E、`pnpm check` 与 `pnpm build`，并验证地图加载失败、PMTiles 失败、路线缺失、超时和未知坐标均不破坏 P0 闭环。

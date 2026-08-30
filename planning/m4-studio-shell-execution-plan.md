@@ -6,6 +6,8 @@
 >
 > 基线：`6d03f26`（M3 PASS）
 >
+> 产品基线：PRD v0.3.2 / P0 开发计划 v0.4
+>
 > 范围：仅 M4；不实现真实地图、Provider SDK、任意自然语言解析、内置 AI、部署或 M5 编排能力
 
 ## 1. 目标与退出判断
@@ -101,6 +103,7 @@ type StudioEditIntent =
 - 所有 Workspace 修改最终经过 `executeWorkspaceCommand()`、Undo/Redo 或明确的导入/恢复/导出边界；
 - 视图不读取或保存第二份 Item 顺序、预算汇总、Issue 分组；这些都通过 selectors 派生；
 - 公开 selectors 必须暴露 route stale，且不依赖任何地图 SDK；
+- 可靠性展示由纯 selectors 从已有 Geo/Transport/Money/Booking 事实保守派生；时间只显示 precision；
 - Preview 的 candidate 是隔离导入状态，不是第二份可编辑 Workspace；
 - `dispose()` 必须清理 Autosave lifecycle、订阅和未完成 UI side effect。
 
@@ -214,8 +217,9 @@ apps/studio/src/
 ### 导入
 
 - 文件和粘贴都先转换为同一 `ImportRequest`，再调用 `runImport()`；
-- 结构化粘贴只去除包裹整个内容的 Markdown 三反引号围栏，不处理任意自然语言；
-- 围栏清理返回 line offset，错误位置仍能映射到用户看到的文本；
+- 结构化输入只去除包裹整个内容的单一 Markdown 三反引号围栏；多围栏或围栏外有非空白内容时 blocked；
+- BOM、JSON comment、trailing comma 使用 token-aware 解析，智能/全角引号只在结构位置唯一可判定时修复；不得用正则改写字符串或 URL；
+- 每项语法修复形成 `RepairAction`；无法唯一判断时 blocked；原文和 line offset 保留，错误位置映射到用户看到的文本；
 - Preview 先保存到 M3 `importPreviews`，只有 conformant/recovered 且确认集合精确匹配时才能 `commitImport()`；
 - blocked/fatal 只能修正输入或复制修复提示词，不能提交；
 - commit 成功后替换当前 Workspace、清空 History、校正 current day/selection，并启动 Autosave。
@@ -281,6 +285,7 @@ M4-A 做一次受控兼容性验证并锁入 pnpm lockfile：
 - 安装并锁定 UI/state/drag 依赖；
 - 新增上述 Core 命令、runtime validation、Selectors 与 round-trip 测试；
 - 固化 `SelectionState`、`StudioIntent`、`StudioOutcome`；
+- 固化安全语法 repair 合同与可靠性展示映射；
 - 建立 design tokens、基础可访问 UI primitives；
 - 增加 `codex/m4-execution.md` 决策/进度记录。
 
@@ -308,7 +313,7 @@ M4-A 做一次受控兼容性验证并锁入 pnpm lockfile：
 
 - 示例入口；
 - 文件导入与结构化粘贴；
-- Markdown fence 清理；
+- 严格 fence 清理与 token-aware syntax repair；
 - Preview 分类、Issue/repair/确认 UI；
 - 原子 commit 后进入 Workspace。
 
@@ -323,6 +328,7 @@ M4-A 做一次受控兼容性验证并锁入 pnpm lockfile：
 - Shell、日期导航、日程/交通段卡片；
 - 共享 selection；
 - 候选、预算、来源、预约、付款与保护；
+- 地点、交通、金额和预约的保守可靠性标签；时间只显示 precision；
 - Context Dock、Issue 上下文、问题中心；
 - 响应式 desktop/mobile 基础。
 
@@ -364,25 +370,26 @@ M4-A 做一次受控兼容性验证并锁入 pnpm lockfile：
 | --------------------- | ---------------------- | ----------------------------------------------------- |
 | T4.1 App Shell        | M4-B、M4-D、M4-E、M4-F | 启动/恢复集成测试、Shell Component、完整 E2E          |
 | T4.2 示例与提示词     | M4-C                   | 示例、双语复制和修复入口 Component tests              |
-| T4.3 结构化内容粘贴   | M4-C                   | JSON/YAML/fence/行列映射集成测试                      |
+| T4.3 结构化内容粘贴   | M4-C                   | JSON/YAML/fence/token-aware repair/行列映射测试       |
 | T4.4 导入预览 UI      | M4-C                   | conformant/recovered/blocked 与原子提交测试           |
 | T4.5 Plan View 基础   | M4-D                   | 日期、日程、候选、Inspector、共享选择 Component tests |
 | T4.6 拖拽与替代操作   | M4-E                   | pointer、keyboard、菜单/按钮等价路径                  |
-| T4.7 Issue 上下文展示 | M4-C、M4-D             | Preview、Item、Transport、问题中心测试                |
-| T4.8 Undo/Redo UI     | M4-E                   | 多步、描述、快捷键、禁用和恢复边界测试                |
-| T4.9 导出 UI          | M4-F                   | gate、下载、revision/dirty、重新导入 E2E              |
-| T4.10 响应式基础      | M4-D、M4-F             | desktop/mobile viewport 与键盘 smoke                  |
+| T4.7 可靠性展示映射   | M4-A、M4-D             | selector 映射、业务状态并存与 Component tests         |
+| T4.8 Issue 上下文展示 | M4-C、M4-D             | Preview、Item、Transport、问题中心测试                |
+| T4.9 Undo/Redo UI     | M4-E                   | 多步、描述、快捷键、禁用和恢复边界测试                |
+| T4.10 导出 UI         | M4-F                   | gate、下载、revision/dirty、重新导入 E2E              |
+| T4.11 响应式基础      | M4-D、M4-F             | desktop/mobile viewport 与键盘 smoke                  |
 
 M5 前置合同由 `selection.currentDayId`、`selection.selectedItemId`、`selection.mode` 和公开 route-stale selector 直接验收；Context Dock 只消费 selectors。
 
 ## 11. 测试矩阵
 
-| 层级                | 必测范围                                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------- |
-| Core unit           | 新命令成功/拒绝、patches、Undo/Redo、invariants、round-trip                                 |
-| Runtime integration | bootstrap、intent/outcome、MemoryStorage、Autosave、Preview commit、export adapter、dispose |
-| Component           | Landing、file/paste、Preview 状态、Plan cards、Inspector、Issue、保存状态、键盘替代         |
-| E2E                 | 官方示例到导出/重新导入的完整退出流程；刷新恢复；blocked import；移动端 smoke               |
+| 层级                | 必测范围                                                                                                   |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Core unit           | 新命令成功/拒绝、patches、Undo/Redo、invariants、round-trip、可靠性 selectors                              |
+| Runtime integration | bootstrap、intent/outcome、MemoryStorage、Autosave、syntax repair、Preview commit、export adapter、dispose |
+| Component           | Landing、file/paste、Preview 状态、Plan cards、Inspector、可靠性/业务状态、Issue、保存状态、键盘替代       |
+| E2E                 | 官方示例到导出/重新导入的完整退出流程；刷新恢复；blocked import；移动端 smoke                              |
 
 E2E 使用仅接受 `e2e-m4-*` 数据库名的依赖注入，禁止污染正常产品数据库。
 
@@ -391,7 +398,9 @@ E2E 使用仅接受 `e2e-m4-*` 数据库名的依赖注入，禁止污染正常�
 - [ ] M4-A Core 命令和 Runtime interface 已冻结；
 - [ ] 文件与粘贴共用 M1 安全流水线；
 - [ ] Preview 与 Workspace 隔离，fatal 不可绕过；
+- [ ] 歧义 syntax repair blocked；每项自动修复可见且原文/行列映射保留；
 - [ ] 所有 UI 编辑只产生 Core command；
+- [ ] 可靠性标签只由 selectors 派生，不覆盖时间精度、route status、booking/payment/protection；
 - [ ] current day / selected item / mode 可直接供 M5 复用；
 - [ ] Autosave 不进入 Undo、不增加业务 revision、不误报 saved；
 - [ ] DnD 有键盘和菜单/按钮替代；

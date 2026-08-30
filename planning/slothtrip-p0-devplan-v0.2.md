@@ -1,6 +1,6 @@
 # SlothTrip P0 开发计划 v0.2 — Visual Planning Revision
 
-> 状态：Current M4–M7 Plan
+> 状态：Superseded by [P0 开发计划 v0.4](slothtrip-p0-devplan-v0.4.md)；保留用于计划演进追溯
 >
 > 产品基线：SlothTrip Studio PRD v0.3 — Visual Planning
 >

@@ -4,15 +4,16 @@
 >
 > 当前规划分支：`codex/m4-planning`
 >
-> 最后更新：2026-08-17
+> 最后更新：2026-08-30
 
 ## 权威来源
 
-1. `docs/slothtrip-prd-v0.3-visual-planning.md`
+1. `docs/slothtrip-prd-v0.3.2-human-agent-visual-planning.md`
 2. `schema/tripspec.schema.v1.1.0.json`
 3. `docs/slothtrip-system-architecture-v0.1.md`
-4. `planning/slothtrip-p0-devplan-v0.2.md`
-5. 当前里程碑对应的 `codex/0x-*.md`
+4. `CONTEXT.md`
+5. `planning/slothtrip-p0-devplan-v0.4.md`
+6. 当前里程碑对应的 `codex/0x-*.md`
 
 ## 阶段状态
 
@@ -23,9 +24,10 @@
 | M2 工作区领域核心          | 已完成         | `8fc7d08`；96 项测试与双轴独立复核通过       |
 | M3 本地持久化              | 已完成（PASS） | `2d98d9b`；最终门禁通过                      |
 | M4 Studio Shell / 编排基础 | 方案就绪       | `planning/m4-studio-shell-execution-plan.md` |
-| M5 地图—日程联动           | 未开始         | 依赖 M4 PASS；按开发计划 v0.2                |
+| M5 地图—日程联动           | 未开始         | 依赖 M4 PASS；按开发计划 v0.4                |
 | M6 实时 Provider Spike     | 暂不进入首轮   | 外部 Key、服务条款与域名授权就绪后单独决策   |
 | M7 P0 加固与发布           | 未开始         | 依赖 M5 PASS；远程发布动作集中到最后         |
+| M8 SlothTrip Skill Preview | 发布后路线     | 不阻塞 P0；依赖 M7 发布判断                  |
 
 ## 已完成：M2 最终闭环
 
@@ -44,6 +46,7 @@
 - [x] M4–M7 提示词和机器任务板与新产品方向对齐。
 - [x] 按 `codex/03-storage-m3.md` 实施本地持久化，并完成最终独立复验（`2d98d9b`）。
 - [x] 完成 `planning/m4-studio-shell-execution-plan.md`，冻结 Studio Runtime、共享 UI 状态、Core 命令补齐和 M4-A—M4-F 的验证/提交边界。
+- [x] 吸收 v0.3.2 竞品修订并完成 r1 整理：区分 P0 整文件往返与 P1 安全重导入，冻结可靠性派生规则、透明 repair 和 M5 Today / Next 范围。
 - [ ] 执行 M4-A 契约与工程基础；不提前进入 M5 地图或 Provider SDK。
 
 ## 执行约定
@@ -74,3 +77,7 @@ Schema 允许 `transport_from_previous` 显式声明与相邻项目地点不同�
 ### D-005：PRD v0.3 纠偏产品表达，不推翻 M0–M3
 
 SlothTrip 的当前主定位是地图与日程双向联动的可视化行程编排工具。PRD v0.3 决定产品定位、优先级和 M4 之后的体验；架构 v0.1 继续决定模块边界和领域语义，开发计划 v0.2 保留 M0–M3 并修订 M4–M7。校验、AI 修改保护和 TripSpec 是增强能力，不作为首页主叙事。
+
+### D-006：Human ↔ Agent 是渐进产品原则，不伪装为 P0 安全合并
+
+PRD v0.3.2 将 TripSpec 固定为 Studio 与可选 Skill 之间唯一正式的数据交换契约。P0 只承诺完整文件导出、隔离 Preview 和人工确认；按 stable ID 比较、旅行语义修改摘要及 locked/booked/paid 保护属于 P1 安全重导入。可靠性标签仅由现有领域事实保守派生，不替代时间精度、route status、booking/payment/protection，也不新增第二套可编辑真值。M8 Skill Preview 是 M7 发布后的独立 Companion Track，不阻塞 P0。

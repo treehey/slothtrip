@@ -1,9 +1,10 @@
 {
   "project": "SlothTrip",
-  "plan_version": "0.2",
+  "plan_version": "0.4",
+  "prd_version": "0.3.2",
   "schema_version": "1.1.0",
   "status": "m4_ready",
-  "next_gate": "Complete M4-A contracts and engineering foundation from planning/m4-studio-shell-execution-plan.md.",
+  "next_gate": "Complete M4-A contracts, safe-repair rules, reliability selectors and engineering foundation from planning/m4-studio-shell-execution-plan.md.",
   "start_milestone": "M4",
   "milestones": [
     {
@@ -242,27 +243,34 @@
         },
         {
           "id": "T4.7",
+          "title": "可靠性展示映射",
+          "depends_on": ["T4.5", "M2"]
+        },
+        {
+          "id": "T4.8",
           "title": "Issue 上下文展示",
           "depends_on": ["T4.4", "T4.5"]
         },
         {
-          "id": "T4.8",
+          "id": "T4.9",
           "title": "Undo/Redo UI",
           "depends_on": ["T4.5", "T2.5"]
         },
         {
-          "id": "T4.9",
+          "id": "T4.10",
           "title": "导出 UI",
           "depends_on": ["T4.5", "T2.8"]
         },
         {
-          "id": "T4.10",
+          "id": "T4.11",
           "title": "响应式基础",
-          "depends_on": ["T4.2", "T4.4", "T4.5", "T4.9"]
+          "depends_on": ["T4.2", "T4.4", "T4.5", "T4.10"]
         }
       ],
       "exit_criteria": [
         "file and pasted structured content use the same safe import pipeline",
+        "ambiguous syntax repair is blocked while each accepted repair remains visible and source locations remain mapped",
+        "reliability labels are selector-derived and remain distinct from time precision, route status, booking, payment and protection",
         "Playwright covers example, day switch, reorder, cross-day move, candidate schedule, budget, booking, undo/redo, refresh recovery, export and re-import",
         "current day and selected item contracts are shared by future Map and current Plan views",
         "M4 milestone review passes"
@@ -321,11 +329,16 @@
         },
         {
           "id": "T5.10",
+          "title": "Today / Next 最小执行视图",
+          "depends_on": ["T5.5", "M4"]
+        },
+        {
+          "id": "T5.11",
           "title": "移动端查看",
           "depends_on": ["T5.6", "T5.9"]
         },
         {
-          "id": "T5.11",
+          "id": "T5.12",
           "title": "Provider 故障测试",
           "depends_on": ["T5.3", "T5.4", "T5.8"]
         }
@@ -333,6 +346,7 @@
       "exit_criteria": [
         "Map and Plan share current day, selected item and workspace state",
         "bidirectional map/timeline focus and map-side scheduling are covered by component and E2E tests",
+        "Today / Next derives from the same workspace without realtime location or weather dependencies",
         "the no-key example works and map failures do not break editing, saving or export",
         "M5 milestone review passes"
       ]
@@ -383,6 +397,51 @@
         "README and demo lead with map/timeline synchronization and itinerary adjustment",
         "release checklist records the M6 decision and all known limitations",
         "M7 milestone review passes"
+      ]
+    },
+    {
+      "id": "M8",
+      "title": "SlothTrip Skill Preview",
+      "goal": "在 P0 发布后提供可选 Agent Companion，通过 TripSpec 与 Studio 协作。",
+      "depends_on": ["M7"],
+      "post_p0": true,
+      "blocks_p0_release": false,
+      "tasks": [
+        {
+          "id": "T8.1",
+          "title": "Skill 文件结构",
+          "depends_on": ["M7"]
+        },
+        {
+          "id": "T8.2",
+          "title": "plan/import/revise/explain 工作流",
+          "depends_on": ["T8.1"]
+        },
+        {
+          "id": "T8.3",
+          "title": "TripSpec 契约与人工保护规则",
+          "depends_on": ["T8.2", "M2"]
+        },
+        {
+          "id": "T8.4",
+          "title": "Studio 隔离导入边界",
+          "depends_on": ["T8.3", "M1"]
+        },
+        {
+          "id": "T8.5",
+          "title": "Skill fixtures 与合同测试",
+          "depends_on": ["T8.3", "T8.4"]
+        },
+        {
+          "id": "T8.6",
+          "title": "许可证与参考项目审查",
+          "depends_on": ["T8.1"]
+        }
+      ],
+      "exit_criteria": [
+        "Skill outputs validate against the current TripSpec schema and enter an isolated Studio preview",
+        "revise fixtures preserve stable IDs and do not silently remove locked, booked or paid data",
+        "Skill introduces no Studio runtime dependency and remains outside the P0 release gate"
       ]
     }
   ]

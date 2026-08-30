@@ -10,11 +10,12 @@ SlothTrip Studio 是一个地图与日程双向联动的可视化行程编排 We
 
 开工入口见 [START-HERE.md](START-HERE.md)，文档地图与权威边界见 [docs/README.md](docs/README.md)。
 
-当前产品规范是 [PRD v0.3 — Visual Planning](docs/slothtrip-prd-v0.3-visual-planning.md)；它保留现有架构与 M0–M3，并修订 M4 之后的体验优先级。
+当前产品规范是 [PRD v0.3.2 — Human × Agent Visual Planning](docs/slothtrip-prd-v0.3.2-human-agent-visual-planning.md)，当前实施计划是 [P0 开发计划 v0.4](planning/slothtrip-p0-devplan-v0.4.md)。两者保留现有 Schema、架构与 M0–M3，并收紧整文件往返/安全重导入、可靠性展示和 Today / Next 的阶段边界。
 
 ## 目录
 
 ```text
+CONTEXT.md    当前产品与领域统一语言
 codex/       分里程碑实施与审查提示词
 docs/        当前 PRD、架构、技术选型、迁移说明及历史归档
 examples/    Schema 1.1.0 官方示例
