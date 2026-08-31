@@ -15,3 +15,8 @@
 - `pnpm --filter @slothtrip/core typecheck` — PASS
 - `pnpm --filter @slothtrip/importer typecheck` — PASS
 - `pnpm --filter @slothtrip/studio typecheck` — PASS
+- Targeted M4 tests — PASS (32 tests)
+- `pnpm test:unit` — PASS (16 files, 193 tests)
+- `pnpm build` — PASS
+- `git diff --check dfa20d54..HEAD` — PASS
+- `pnpm check` — blocked at the repository-wide Prettier check: it reports 101 existing files (including untouched files) as unformatted under the currently installed formatter. Typecheck, lint/test stages were therefore not reached by that aggregate command; this M4-A change set itself has no whitespace errors.
