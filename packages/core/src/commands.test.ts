@@ -23,6 +23,7 @@ function workspaceFromDocument(input: ReturnType<typeof document>) {
 describe("workspace commands and history", () => {
   it("applies M4 typed edits through patches, undo/redo, and export", () => {
     let workspace = workspaceFromDocument(document());
+    const initial = structuredClone(workspace);
     let history = createWorkspaceHistory();
     const commands = [
       {
@@ -55,24 +56,49 @@ describe("workspace commands and history", () => {
         value: { amount: 500, currency: "CNY" }
       }
     ] as const;
-    for (const command of commands) {
+    const expectedAffected = [
+      ["item_1"],
+      ["item_1"],
+      ["expense_item_1"],
+      ["item_1", "source_new"],
+      ["trip"]
+    ];
+    for (const [index, command] of commands.entries()) {
       const result = executeWorkspaceCommand(workspace, command);
-      expect(result).toMatchObject({ applied: true, affectedEntityIds: expect.any(Array) });
+      expect(result).toMatchObject({
+        applied: true,
+        affectedEntityIds: expectedAffected[index],
+        generatedIssues: []
+      });
       expect(result.patches.length).toBeGreaterThan(0);
       expect(result.inversePatches.length).toBeGreaterThan(0);
       history = recordCommand(history, result);
       workspace = result.next;
     }
+    const editedWorkspace = structuredClone(workspace);
+    expect(workspace.itemsById["item_1"]?.time).toEqual({ precision: "exact", start: "09:00" });
+    expect(workspace.itemsById["item_1"]?.booking?.status).toBe("booked");
     expect(validateWorkspaceInvariants(workspace)).toEqual([]);
-    expect(exportTripSpec({ workspace, baseDocument: document(), changed: true }).status).toBe(
-      "exportable"
-    );
+    const exported = exportTripSpec({ workspace, baseDocument: document(), changed: true });
+    expect(exported.status).toBe("exportable");
+    const reimported =
+      exported.document === undefined
+        ? undefined
+        : toWorkspaceDocument(exported.document).candidate;
+    expect(reimported?.trip.budget_target).toEqual({ amount: 500, currency: "CNY" });
+    expect(reimported?.itemsById["item_1"]?.sources?.[0]?.id).toBe("source_new");
     for (let index = 0; index < commands.length; index += 1) {
       const result = undoWorkspace(workspace, history);
       workspace = result.workspace;
       history = result.history;
     }
-    expect(workspace).toEqual(workspaceFromDocument(document()));
+    expect(workspace).toEqual(initial);
+    for (let index = 0; index < commands.length; index += 1) {
+      const result = redoWorkspace(workspace, history);
+      workspace = result.workspace;
+      history = result.history;
+    }
+    expect(workspace).toEqual(editedWorkspace);
   });
   it("applies five commands and restores the exact state through multi-step undo/redo", () => {
     let workspace = workspaceFromDocument(document());

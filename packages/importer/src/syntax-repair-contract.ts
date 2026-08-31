@@ -19,17 +19,17 @@ export interface SyntaxRepairAction {
   code: "BOM" | "JSON_COMMENT" | "TRAILING_COMMA" | "SMART_QUOTE" | "SINGLE_FENCE";
   originalRange: { start: number; end: number };
   replacement: string;
-  /** Opaque parser/tokenizer evidence; callers cannot manufacture this with plain input. */
+  /** Declared evidence shape; M4-C owns trusted tokenizer provenance. */
   evidence: {
     context: "bom" | "fence" | "json-comment" | "trailing-comma" | "json-delimiter";
     structuralRange: { start: number; end: number };
   };
 }
 
-/** Explicitly rejects shortcuts that can mutate JSON strings or URLs. */
 /** Validates a decision produced by the future M4-C tokenizer; it does not authorize repairs. */
 export function isValidSyntaxRepairDecision(decision: SyntaxRepairDecision): boolean {
   if (decision.status === "blocked") return true;
+  if (decision.repairs.length === 0) return false;
   if (decision.repairedToOriginalOffset.length !== decision.repairedText.length + 1) return false;
   if (decision.repairedToOriginalOffset[0] !== 0) return false;
   if (decision.repairedToOriginalOffset.at(-1) !== decision.originalText.length) return false;
