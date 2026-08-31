@@ -1,4 +1,5 @@
 import type { Money } from "@slothtrip/schema";
+import type { Booking, Expense, Place } from "@slothtrip/schema";
 import type { TripIssue } from "./issues.js";
 import type {
   WorkspaceCandidateItem,
@@ -38,6 +39,53 @@ export type MapMarkerModel =
       state: WorkspaceCandidateItem["state"];
       priority: WorkspaceCandidateItem["priority"];
     });
+
+export type ReliabilityLabel = "confirmed" | "reference" | "estimated" | "pending";
+export interface ReliabilityPresentation {
+  label?: ReliabilityLabel;
+  /** Business facts stay visible beside this derived display label. */
+  routeStatus?: WorkspaceDocument["transportSegmentsById"][string]["status"];
+  paymentStatus?: Expense["booking_status"];
+  bookingStatus?: Booking["status"];
+}
+
+export function selectGeoReliability(place: Place): ReliabilityPresentation {
+  if (place.geo?.locked || place.geo?.source === "manual" || place.match_status === "confirmed")
+    return { label: "confirmed" };
+  if (place.geo?.source === "provider" || place.match_source === "provider")
+    return { label: "reference" };
+  if (place.geo?.source === "ai" || place.match_source === "ai" || place.match_status === "auto_matched")
+    return { label: "estimated" };
+  return { label: "pending" };
+}
+
+export function selectTransportReliability(
+  segment: WorkspaceDocument["transportSegmentsById"][string]
+): ReliabilityPresentation {
+  const routeStatus = segment.status;
+  if (routeStatus === "missing" || routeStatus === "failed") return { label: "pending", routeStatus };
+  if (segment.origin === "manual" || segment.origin === "manual_locked" || segment.fileStatus === "verified")
+    return { label: "confirmed", routeStatus };
+  if (segment.origin === "provider" || segment.fileSource === "map")
+    return { label: "reference", routeStatus };
+  if (segment.origin === "ai" || segment.fileSource === "ai")
+    return { label: "estimated", routeStatus };
+  return { label: "pending", routeStatus };
+}
+
+export function selectMoneyReliability(expense: Expense): ReliabilityPresentation {
+  const paymentStatus = expense.booking_status;
+  if (expense.money.certainty === "confirmed" || expense.money.certainty === "paid")
+    return { label: "confirmed", paymentStatus };
+  if (expense.money.certainty === "estimated") return { label: "estimated", paymentStatus };
+  return { label: "pending", paymentStatus };
+}
+
+export function selectBookingReliability(booking: Booking | undefined): ReliabilityPresentation {
+  const bookingStatus = booking?.status;
+  if (bookingStatus === "not_required" || bookingStatus === "cancelled") return { bookingStatus };
+  return { label: bookingStatus === "booked" ? "confirmed" : "pending", bookingStatus };
+}
 
 export function selectOrderedDays(workspace: WorkspaceDocument): WorkspaceDay[] {
   return workspace.dayOrder.flatMap((id) =>

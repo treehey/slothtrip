@@ -1,5 +1,7 @@
 export { runImport } from "./pipeline.js";
 export { IMPORT_LIMITS } from "./limits.js";
+export { canApplySyntaxRepair } from "./syntax-repair-contract.js";
+export type { SyntaxRepairAction, SyntaxRepairDecision } from "./syntax-repair-contract.js";
 export type {
   DetectedFormat,
   ImportPreview,

@@ -1,12 +1,21 @@
 import { enablePatches, produceWithPatches, type Patch } from "immer";
 import {
   isTripSpecDateTime,
+  isTripSpecBooking,
+  isTripSpecMoney,
+  isTripSpecSource,
   isTripSpecGeo,
   isTripSpecStableId,
+  isTripSpecTimeSpec,
   TRIPSPEC_TRANSPORT_MODES,
+  type Booking,
   type CandidateItem,
+  type Expense,
   type Geo,
   type ItineraryItem,
+  type Money,
+  type Source,
+  type TimeSpec,
   type TransportMode
 } from "@slothtrip/schema";
 import { validateWorkspaceInvariants } from "./invariants.js";
@@ -30,6 +39,13 @@ export interface AppliedRouteValues {
   distanceKm?: number;
   providerId?: string;
   calculatedAt?: string;
+}
+
+/** The only expense fields M4 is allowed to edit. `null` explicitly clears an optional field. */
+export interface ExpenseChanges {
+  money?: Money;
+  description?: string | null;
+  booking_status?: NonNullable<Expense["booking_status"]> | null;
 }
 
 export type WorkspaceCommand =
@@ -76,7 +92,12 @@ export type WorkspaceCommand =
       transport: AppliedRouteValues;
     }
   | { type: "lock-value"; commandId: string; segmentId: string }
-  | { type: "unlock-value"; commandId: string; segmentId: string };
+  | { type: "unlock-value"; commandId: string; segmentId: string }
+  | { type: "update-item-time"; commandId: string; itemId: string; value: TimeSpec }
+  | { type: "update-item-booking"; commandId: string; itemId: string; value?: Booking }
+  | { type: "update-expense"; commandId: string; expenseId: string; changes: ExpenseChanges }
+  | { type: "update-item-sources"; commandId: string; itemId: string; value: readonly Source[] }
+  | { type: "update-trip-budget-target"; commandId: string; value?: Money };
 
 const WORKSPACE_COMMAND_TYPES = [
   "reorder-item",
@@ -88,7 +109,12 @@ const WORKSPACE_COMMAND_TYPES = [
   "apply-route-suggestion",
   "set-manual-transport",
   "lock-value",
-  "unlock-value"
+  "unlock-value",
+  "update-item-time",
+  "update-item-booking",
+  "update-expense",
+  "update-item-sources",
+  "update-trip-budget-target"
 ] as const satisfies readonly WorkspaceCommand["type"][];
 
 export type EditableItemField = (typeof EDITABLE_FIELDS)[number];
@@ -200,6 +226,25 @@ export function executeWorkspaceCommand(
         segment.origin = valueOriginFromTransport(segment.fileSource, false);
         break;
       }
+      case "update-item-time":
+        draft.itemsById[command.itemId]!.time = command.value;
+        break;
+      case "update-item-booking": {
+        const item = draft.itemsById[command.itemId]!;
+        if (command.value === undefined) delete item.booking;
+        else item.booking = command.value;
+        break;
+      }
+      case "update-expense":
+        updateExpense(draft.expensesById[command.expenseId]!, command.changes);
+        break;
+      case "update-item-sources":
+        draft.itemsById[command.itemId]!.sources = [...command.value];
+        break;
+      case "update-trip-budget-target":
+        if (command.value === undefined) delete draft.trip.budget_target;
+        else draft.trip.budget_target = command.value;
+        break;
     }
   });
   const generatedIssues = validateWorkspaceInvariants(next);
@@ -251,6 +296,32 @@ function validateCommand(
   if (command.type === "update-item-field")
     return workspace.itemsById[command.itemId] === undefined || !isEditableValue(command)
       ? fail("UPDATE")
+      : undefined;
+  if (command.type === "update-item-time")
+    return workspace.itemsById[command.itemId] === undefined || !isTripSpecTimeSpec(command.value)
+      ? fail("TIME")
+      : undefined;
+  if (command.type === "update-item-booking")
+    return workspace.itemsById[command.itemId] === undefined ||
+      (command.value !== undefined &&
+        (!isTripSpecBooking(command.value) ||
+          (command.value.owner_traveler_id !== undefined &&
+            workspace.travelersById[command.value.owner_traveler_id] === undefined)))
+      ? fail("BOOKING")
+      : undefined;
+  if (command.type === "update-expense")
+    return workspace.expensesById[command.expenseId] === undefined ||
+      !isExpenseChanges(command.changes)
+      ? fail("EXPENSE")
+      : undefined;
+  if (command.type === "update-item-sources")
+    return workspace.itemsById[command.itemId] === undefined ||
+      !areValidItemSources(workspace, command.itemId, command.value)
+      ? fail("SOURCES")
+      : undefined;
+  if (command.type === "update-trip-budget-target")
+    return command.value !== undefined && !isTripSpecMoney(command.value)
+      ? fail("BUDGET")
       : undefined;
   if (command.type === "schedule-candidate") {
     const candidate = workspace.candidatesById[command.candidateId];
@@ -390,6 +461,13 @@ function applySuggestion(
   segment.status = "current";
   segment.fileStatus = origin === "provider" ? "verified" : "manual_override";
 }
+function updateExpense(expense: Expense, changes: ExpenseChanges): void {
+  if (changes.money !== undefined) expense.money = changes.money;
+  if (changes.description === null) delete expense.description;
+  else if (changes.description !== undefined) expense.description = changes.description;
+  if (changes.booking_status === null) delete expense.booking_status;
+  else if (changes.booking_status !== undefined) expense.booking_status = changes.booking_status;
+}
 function rebuildSegments(workspace: WorkspaceDocument, dayIds: readonly string[]): void {
   for (const dayId of new Set(dayIds)) {
     const order = workspace.itemOrderByDayId[dayId] ?? [];
@@ -475,6 +553,42 @@ function isValidAppliedRouteValues(values: unknown): values is AppliedRouteValue
     (record["calculatedAt"] === undefined || isTripSpecDateTime(record["calculatedAt"]))
   );
 }
+function isExpenseChanges(value: unknown): value is ExpenseChanges {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (
+    keys.length === 0 ||
+    keys.some((key) => !["money", "description", "booking_status"].includes(key))
+  )
+    return false;
+  return (
+    (record["money"] === undefined || isTripSpecMoney(record["money"])) &&
+    (record["description"] === undefined ||
+      record["description"] === null ||
+      typeof record["description"] === "string") &&
+    (record["booking_status"] === undefined ||
+      record["booking_status"] === null ||
+      ["none", "to_pay", "paid", "refunded"].includes(record["booking_status"] as string))
+  );
+}
+function areValidItemSources(
+  workspace: WorkspaceDocument,
+  itemId: string,
+  sources: unknown
+): sources is readonly Source[] {
+  if (!Array.isArray(sources) || sources.some((source) => !isTripSpecSource(source))) return false;
+  const sourceIds = sources.map((source) => source.id);
+  if (new Set(sourceIds).size !== sourceIds.length) return false;
+  const existingItemSourceIds = new Set(
+    workspace.itemsById[itemId]?.sources?.map((source) => source.id) ?? []
+  );
+  return sourceIds.every(
+    (sourceId) =>
+      isTripSpecStableId(sourceId) &&
+      (existingItemSourceIds.has(sourceId) || !workspaceHasStableId(workspace, sourceId))
+  );
+}
 function validOrder(
   workspace: WorkspaceDocument,
   dayId: string,
@@ -532,6 +646,11 @@ function affectedIds(command: WorkspaceCommand): string[] {
   if (command.type === "return-item-to-candidate-pool") return [command.itemId];
   if (command.type === "confirm-place-match") return [command.placeId];
   if (command.type === "update-item-field") return [command.itemId];
+  if (command.type === "update-item-time") return [command.itemId];
+  if (command.type === "update-item-booking") return [command.itemId];
+  if (command.type === "update-expense") return [command.expenseId];
+  if (command.type === "update-item-sources") return [command.itemId, ...command.value.map((source) => source.id)];
+  if (command.type === "update-trip-budget-target") return ["trip"];
   return [command.segmentId];
 }
 function failure(

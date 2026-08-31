@@ -13,6 +13,12 @@ import {
   TRIPSPEC_TRANSPORT_MODES
 } from "./runtime.js";
 import { createTripSpecValidator, isTripSpecDateTime, isTripSpecGeo } from "./validator.js";
+import {
+  isTripSpecBooking,
+  isTripSpecMoney,
+  isTripSpecSource,
+  isTripSpecTimeSpec
+} from "./runtime.js";
 
 const root = process.cwd();
 const validator = createTripSpecValidator();
@@ -99,6 +105,21 @@ describe("TripSpec Schema 1.1.0", () => {
     expect(isTripSpecGeo({ latitude: 23, longitude: 113, crs: "WGS84" })).toBe(true);
     expect(isTripSpecGeo(null)).toBe(false);
     expect(isTripSpecGeo({ latitude: 23, longitude: 113, extra: true })).toBe(false);
+  });
+
+  it("uses root-schema references for M4 edit guards", () => {
+    expect(isTripSpecTimeSpec({ precision: "exact", start: "09:00" })).toBe(true);
+    expect(isTripSpecTimeSpec({ precision: "exact", start: "9:00" })).toBe(false);
+    expect(isTripSpecMoney({ amount: 1, currency: "CNY" })).toBe(true);
+    expect(isTripSpecMoney({ amount: -1, currency: "CNY" })).toBe(false);
+    expect(isTripSpecBooking({ url: "https://book.example/test" })).toBe(true);
+    expect(isTripSpecBooking({ url: "not a url" })).toBe(false);
+    expect(isTripSpecSource({ id: "source_1", platform: "website", url: "https://example.test" })).toBe(
+      true
+    );
+    expect(isTripSpecSource({ id: "source_1", platform: "website", url: "not a url" })).toBe(
+      false
+    );
   });
 
   it("migrates a 1.0.0 fixture without inventing candidate links", () => {

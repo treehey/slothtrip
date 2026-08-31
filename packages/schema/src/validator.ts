@@ -40,6 +40,17 @@ export function isTripSpecGeo(value: unknown): value is Geo {
   return geoValidator(value);
 }
 
+/** Compiles a subschema with the exact AJV and format configuration used by TripSpec. */
+export function createTripSpecValueValidator<T>(
+  definition: keyof typeof tripSpecSchema.$defs
+): ValidateFunction<T> {
+  const ajv = createConfiguredAjv();
+  ajv.addSchema(tripSpecSchema as AnySchema);
+  const validator = ajv.getSchema<T>(`${tripSpecSchema.$id}#/$defs/${definition}`);
+  if (validator === undefined) throw new Error(`TripSpec definition not found: ${definition}`);
+  return validator;
+}
+
 function createConfiguredAjv(): Ajv2020 {
   const ajv = new Ajv2020({ allErrors: true, strict: true });
   addFormats(ajv, ["date", "date-time", "uri"]);

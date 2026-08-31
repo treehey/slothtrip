@@ -33,10 +33,15 @@ export { escapeJsonPointerSegment } from "./json-pointer.js";
 export { isJsonCompatible } from "./json-value.js";
 export {
   isTripSpecStableId,
+  isTripSpecBooking,
+  isTripSpecExpense,
   TRIPSPEC_CANDIDATE_TYPES,
   TRIPSPEC_GEO_CRS_VALUES,
   TRIPSPEC_GEO_SOURCE_VALUES,
   TRIPSPEC_ITEM_TYPES,
-  TRIPSPEC_TRANSPORT_MODES
+  TRIPSPEC_TRANSPORT_MODES,
+  isTripSpecMoney,
+  isTripSpecSource,
+  isTripSpecTimeSpec
 } from "./runtime.js";
 export { createTripSpecValidator, isTripSpecDateTime, isTripSpecGeo } from "./validator.js";

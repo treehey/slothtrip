@@ -21,6 +21,33 @@ function workspaceFromDocument(input: ReturnType<typeof document>) {
 }
 
 describe("workspace commands and history", () => {
+  it("applies M4 typed edits through patches, undo/redo, and export", () => {
+    let workspace = workspaceFromDocument(document());
+    let history = createWorkspaceHistory();
+    const commands = [
+      { type: "update-item-time", commandId: "time", itemId: "item_1", value: { precision: "exact", start: "09:00" } },
+      { type: "update-item-booking", commandId: "booking", itemId: "item_1", value: { status: "booked", url: "https://book.example/test" } },
+      { type: "update-expense", commandId: "expense", expenseId: "expense_item_1", changes: { money: { amount: 99, currency: "CNY", certainty: "confirmed" } } },
+      { type: "update-item-sources", commandId: "sources", itemId: "item_1", value: [{ id: "source_new", platform: "website", url: "https://example.test" }] },
+      { type: "update-trip-budget-target", commandId: "budget", value: { amount: 500, currency: "CNY" } }
+    ] as const;
+    for (const command of commands) {
+      const result = executeWorkspaceCommand(workspace, command);
+      expect(result).toMatchObject({ applied: true, affectedEntityIds: expect.any(Array) });
+      expect(result.patches.length).toBeGreaterThan(0);
+      expect(result.inversePatches.length).toBeGreaterThan(0);
+      history = recordCommand(history, result);
+      workspace = result.next;
+    }
+    expect(validateWorkspaceInvariants(workspace)).toEqual([]);
+    expect(exportTripSpec({ workspace, baseDocument: document(), changed: true }).status).toBe("exportable");
+    for (let index = 0; index < commands.length; index += 1) {
+      const result = undoWorkspace(workspace, history);
+      workspace = result.workspace;
+      history = result.history;
+    }
+    expect(workspace).toEqual(workspaceFromDocument(document()));
+  });
   it("applies five commands and restores the exact state through multi-step undo/redo", () => {
     let workspace = workspaceFromDocument(document());
     let history = createWorkspaceHistory();
