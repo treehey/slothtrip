@@ -25,11 +25,35 @@ describe("workspace commands and history", () => {
     let workspace = workspaceFromDocument(document());
     let history = createWorkspaceHistory();
     const commands = [
-      { type: "update-item-time", commandId: "time", itemId: "item_1", value: { precision: "exact", start: "09:00" } },
-      { type: "update-item-booking", commandId: "booking", itemId: "item_1", value: { status: "booked", url: "https://book.example/test" } },
-      { type: "update-expense", commandId: "expense", expenseId: "expense_item_1", changes: { money: { amount: 99, currency: "CNY", certainty: "confirmed" } } },
-      { type: "update-item-sources", commandId: "sources", itemId: "item_1", value: [{ id: "source_new", platform: "website", url: "https://example.test" }] },
-      { type: "update-trip-budget-target", commandId: "budget", value: { amount: 500, currency: "CNY" } }
+      {
+        type: "update-item-time",
+        commandId: "time",
+        itemId: "item_1",
+        value: { precision: "exact", start: "09:00" }
+      },
+      {
+        type: "update-item-booking",
+        commandId: "booking",
+        itemId: "item_1",
+        value: { status: "booked", url: "https://book.example/test" }
+      },
+      {
+        type: "update-expense",
+        commandId: "expense",
+        expenseId: "expense_item_1",
+        changes: { money: { amount: 99, currency: "CNY", certainty: "confirmed" } }
+      },
+      {
+        type: "update-item-sources",
+        commandId: "sources",
+        itemId: "item_1",
+        value: [{ id: "source_new", platform: "website", url: "https://example.test" }]
+      },
+      {
+        type: "update-trip-budget-target",
+        commandId: "budget",
+        value: { amount: 500, currency: "CNY" }
+      }
     ] as const;
     for (const command of commands) {
       const result = executeWorkspaceCommand(workspace, command);
@@ -40,7 +64,9 @@ describe("workspace commands and history", () => {
       workspace = result.next;
     }
     expect(validateWorkspaceInvariants(workspace)).toEqual([]);
-    expect(exportTripSpec({ workspace, baseDocument: document(), changed: true }).status).toBe("exportable");
+    expect(exportTripSpec({ workspace, baseDocument: document(), changed: true }).status).toBe(
+      "exportable"
+    );
     for (let index = 0; index < commands.length; index += 1) {
       const result = undoWorkspace(workspace, history);
       workspace = result.workspace;

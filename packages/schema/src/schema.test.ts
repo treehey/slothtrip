@@ -114,12 +114,10 @@ describe("TripSpec Schema 1.1.0", () => {
     expect(isTripSpecMoney({ amount: -1, currency: "CNY" })).toBe(false);
     expect(isTripSpecBooking({ url: "https://book.example/test" })).toBe(true);
     expect(isTripSpecBooking({ url: "not a url" })).toBe(false);
-    expect(isTripSpecSource({ id: "source_1", platform: "website", url: "https://example.test" })).toBe(
-      true
-    );
-    expect(isTripSpecSource({ id: "source_1", platform: "website", url: "not a url" })).toBe(
-      false
-    );
+    expect(
+      isTripSpecSource({ id: "source_1", platform: "website", url: "https://example.test" })
+    ).toBe(true);
+    expect(isTripSpecSource({ id: "source_1", platform: "website", url: "not a url" })).toBe(false);
   });
 
   it("migrates a 1.0.0 fixture without inventing candidate links", () => {

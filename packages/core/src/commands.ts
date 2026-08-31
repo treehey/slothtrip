@@ -2,6 +2,7 @@ import { enablePatches, produceWithPatches, type Patch } from "immer";
 import {
   isTripSpecDateTime,
   isTripSpecBooking,
+  isTripSpecExpense,
   isTripSpecMoney,
   isTripSpecSource,
   isTripSpecGeo,
@@ -311,7 +312,7 @@ function validateCommand(
       : undefined;
   if (command.type === "update-expense")
     return workspace.expensesById[command.expenseId] === undefined ||
-      !isExpenseChanges(command.changes)
+      !isExpenseChanges(workspace.expensesById[command.expenseId]!, command.changes)
       ? fail("EXPENSE")
       : undefined;
   if (command.type === "update-item-sources")
@@ -553,7 +554,7 @@ function isValidAppliedRouteValues(values: unknown): values is AppliedRouteValue
     (record["calculatedAt"] === undefined || isTripSpecDateTime(record["calculatedAt"]))
   );
 }
-function isExpenseChanges(value: unknown): value is ExpenseChanges {
+function isExpenseChanges(current: Expense, value: unknown): value is ExpenseChanges {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
   const keys = Object.keys(record);
@@ -562,15 +563,34 @@ function isExpenseChanges(value: unknown): value is ExpenseChanges {
     keys.some((key) => !["money", "description", "booking_status"].includes(key))
   )
     return false;
-  return (
-    (record["money"] === undefined || isTripSpecMoney(record["money"])) &&
-    (record["description"] === undefined ||
+  if (
+    !(
+      record["description"] === undefined ||
       record["description"] === null ||
-      typeof record["description"] === "string") &&
-    (record["booking_status"] === undefined ||
+      typeof record["description"] === "string"
+    ) ||
+    !(
+      record["booking_status"] === undefined ||
       record["booking_status"] === null ||
-      ["none", "to_pay", "paid", "refunded"].includes(record["booking_status"] as string))
-  );
+      typeof record["booking_status"] === "string"
+    )
+  )
+    return false;
+  const candidate: Expense = {
+    ...current,
+    ...(record["money"] === undefined ? {} : { money: record["money"] as Money }),
+    ...(record["description"] === null
+      ? { description: undefined }
+      : record["description"] === undefined
+        ? {}
+        : { description: record["description"] as string }),
+    ...(record["booking_status"] === null
+      ? { booking_status: undefined }
+      : record["booking_status"] === undefined
+        ? {}
+        : { booking_status: record["booking_status"] as Expense["booking_status"] })
+  };
+  return isTripSpecExpense(candidate);
 }
 function areValidItemSources(
   workspace: WorkspaceDocument,
@@ -649,7 +669,8 @@ function affectedIds(command: WorkspaceCommand): string[] {
   if (command.type === "update-item-time") return [command.itemId];
   if (command.type === "update-item-booking") return [command.itemId];
   if (command.type === "update-expense") return [command.expenseId];
-  if (command.type === "update-item-sources") return [command.itemId, ...command.value.map((source) => source.id)];
+  if (command.type === "update-item-sources")
+    return [command.itemId, ...command.value.map((source) => source.id)];
   if (command.type === "update-trip-budget-target") return ["trip"];
   return [command.segmentId];
 }

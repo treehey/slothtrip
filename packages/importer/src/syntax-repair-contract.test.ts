@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { canApplySyntaxRepair, type SyntaxRepairDecision } from "./syntax-repair-contract.js";
+import {
+  hasTokenizerEvidence,
+  isValidSyntaxRepairDecision,
+  type SyntaxRepairDecision
+} from "./syntax-repair-contract.js";
 
 describe("M4 syntax repair boundary", () => {
   it("requires ambiguous input to remain blocked", () => {
@@ -13,8 +17,14 @@ describe("M4 syntax repair boundary", () => {
 
   it("does not authorize quote rewrites that could alter strings or URLs", () => {
     expect(
-      canApplySyntaxRepair(
-        { code: "SMART_QUOTE", originalRange: { start: 0, end: 1 }, replacement: '"' },
+      hasTokenizerEvidence(
+        {
+          id: "repair_quote",
+          code: "SMART_QUOTE",
+          originalRange: { start: 0, end: 1 },
+          replacement: '"',
+          evidence: { kind: "tokenizer", structuralRange: { start: 2, end: 3 } }
+        },
         "https://example.test/“path”"
       )
     ).toBe(false);
@@ -27,15 +37,20 @@ describe("M4 syntax repair boundary", () => {
       repairedText: '{"title":"x"}',
       repairs: [
         {
+          id: "repair_quote",
           code: "SMART_QUOTE",
           originalRange: { start: 1, end: 2 },
           replacement: '"',
-          structuralContext: "json-delimiter"
+          evidence: { kind: "tokenizer", structuralRange: { start: 1, end: 2 } }
         }
       ],
-      repairedToOriginalOffset: [0, 1, 2]
+      repairedToOriginalOffset: Array.from(
+        { length: '{"title":"x"}'.length + 1 },
+        (_, index) => index
+      )
     };
     expect(result.repairedToOriginalOffset[1]).toBe(1);
-    expect(canApplySyntaxRepair(result.repairs[0]!, result.originalText)).toBe(true);
+    expect(isValidSyntaxRepairDecision(result)).toBe(true);
+    expect(hasTokenizerEvidence(result.repairs[0]!, result.originalText)).toBe(true);
   });
 });

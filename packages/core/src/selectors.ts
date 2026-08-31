@@ -54,7 +54,11 @@ export function selectGeoReliability(place: Place): ReliabilityPresentation {
     return { label: "confirmed" };
   if (place.geo?.source === "provider" || place.match_source === "provider")
     return { label: "reference" };
-  if (place.geo?.source === "ai" || place.match_source === "ai" || place.match_status === "auto_matched")
+  if (
+    place.geo?.source === "ai" ||
+    place.match_source === "ai" ||
+    place.match_status === "auto_matched"
+  )
     return { label: "estimated" };
   return { label: "pending" };
 }
@@ -63,8 +67,13 @@ export function selectTransportReliability(
   segment: WorkspaceDocument["transportSegmentsById"][string]
 ): ReliabilityPresentation {
   const routeStatus = segment.status;
-  if (routeStatus === "missing" || routeStatus === "failed") return { label: "pending", routeStatus };
-  if (segment.origin === "manual" || segment.origin === "manual_locked" || segment.fileStatus === "verified")
+  if (routeStatus === "missing" || routeStatus === "failed")
+    return { label: "pending", routeStatus };
+  if (
+    segment.origin === "manual" ||
+    segment.origin === "manual_locked" ||
+    segment.fileStatus === "verified"
+  )
     return { label: "confirmed", routeStatus };
   if (segment.origin === "provider" || segment.fileSource === "map")
     return { label: "reference", routeStatus };
