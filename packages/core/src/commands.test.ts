@@ -72,8 +72,19 @@ describe("workspace commands and history", () => {
       });
       expect(result.patches.length).toBeGreaterThan(0);
       expect(result.inversePatches.length).toBeGreaterThan(0);
+      expect(validateWorkspaceInvariants(result.next)).toEqual([]);
       history = recordCommand(history, result);
       workspace = result.next;
+      if (command.type === "update-item-time")
+        expect(workspace.itemsById["item_1"]?.time).toEqual(command.value);
+      if (command.type === "update-item-booking")
+        expect(workspace.itemsById["item_1"]?.booking).toEqual(command.value);
+      if (command.type === "update-expense")
+        expect(workspace.expensesById["expense_item_1"]?.money).toEqual(command.changes.money);
+      if (command.type === "update-item-sources")
+        expect(workspace.itemsById["item_1"]?.sources).toEqual(command.value);
+      if (command.type === "update-trip-budget-target")
+        expect(workspace.trip.budget_target).toEqual(command.value);
     }
     const editedWorkspace = structuredClone(workspace);
     expect(workspace.itemsById["item_1"]?.time).toEqual({ precision: "exact", start: "09:00" });
@@ -86,7 +97,19 @@ describe("workspace commands and history", () => {
         ? undefined
         : toWorkspaceDocument(exported.document).candidate;
     expect(reimported?.trip.budget_target).toEqual({ amount: 500, currency: "CNY" });
-    expect(reimported?.itemsById["item_1"]?.sources?.[0]?.id).toBe("source_new");
+    expect(reimported?.itemsById["item_1"]?.time).toEqual({ precision: "exact", start: "09:00" });
+    expect(reimported?.itemsById["item_1"]?.booking).toEqual({
+      status: "booked",
+      url: "https://book.example/test"
+    });
+    expect(reimported?.expensesById["expense_item_1"]?.money).toEqual({
+      amount: 99,
+      currency: "CNY",
+      certainty: "confirmed"
+    });
+    expect(reimported?.itemsById["item_1"]?.sources).toEqual([
+      { id: "source_new", platform: "website", url: "https://example.test" }
+    ]);
     for (let index = 0; index < commands.length; index += 1) {
       const result = undoWorkspace(workspace, history);
       workspace = result.workspace;
@@ -99,6 +122,134 @@ describe("workspace commands and history", () => {
       history = result.history;
     }
     expect(workspace).toEqual(editedWorkspace);
+  });
+  it("rejects invalid M4 edit commands without mutation", () => {
+    const workspace = workspaceFromDocument(document());
+    const cases: readonly [unknown, string][] = [
+      [
+        {
+          type: "update-item-time",
+          commandId: "bad-time",
+          itemId: "item_1",
+          value: { precision: "exact", start: "99:00" }
+        },
+        "TIME_PRECONDITION_FAILED"
+      ],
+      [
+        {
+          type: "update-item-booking",
+          commandId: "bad-booking",
+          itemId: "item_1",
+          value: { url: "bad url" }
+        },
+        "BOOKING_PRECONDITION_FAILED"
+      ],
+      [
+        {
+          type: "update-item-booking",
+          commandId: "bad-owner",
+          itemId: "item_1",
+          value: { owner_traveler_id: "traveler_missing" }
+        },
+        "BOOKING_PRECONDITION_FAILED"
+      ],
+      [
+        {
+          type: "update-expense",
+          commandId: "bad-expense",
+          expenseId: "missing",
+          changes: { description: "x" }
+        },
+        "EXPENSE_PRECONDITION_FAILED"
+      ],
+      [
+        {
+          type: "update-expense",
+          commandId: "bad-amount",
+          expenseId: "expense_item_1",
+          changes: { money: { amount: -1, currency: "CNY" } }
+        },
+        "EXPENSE_PRECONDITION_FAILED"
+      ],
+      [
+        {
+          type: "update-expense",
+          commandId: "bad-currency",
+          expenseId: "expense_item_1",
+          changes: { money: { amount: 1, currency: "bad" } }
+        },
+        "EXPENSE_PRECONDITION_FAILED"
+      ],
+      [
+        {
+          type: "update-item-sources",
+          commandId: "dup-source",
+          itemId: "item_1",
+          value: [
+            { id: "source_new", platform: "other" },
+            { id: "source_new", platform: "other" }
+          ]
+        },
+        "SOURCES_PRECONDITION_FAILED"
+      ],
+      [
+        {
+          type: "update-item-sources",
+          commandId: "collision-source",
+          itemId: "item_1",
+          value: [{ id: "place_a", platform: "other" }]
+        },
+        "SOURCES_PRECONDITION_FAILED"
+      ],
+      [
+        { type: "update-item-sources", commandId: "missing-item", itemId: "missing", value: [] },
+        "SOURCES_PRECONDITION_FAILED"
+      ],
+      [
+        {
+          type: "update-trip-budget-target",
+          commandId: "bad-budget",
+          value: { amount: 1, currency: "bad" }
+        },
+        "BUDGET_PRECONDITION_FAILED"
+      ]
+    ];
+    for (const [command, code] of cases) {
+      const result = executeWorkspaceCommand(workspace, command as never);
+      expect(result).toMatchObject({
+        applied: false,
+        failure: { code },
+        next: workspace,
+        patches: [],
+        inversePatches: [],
+        affectedEntityIds: []
+      });
+    }
+  });
+  it("rejects no-op M4 edits and does not record history", () => {
+    const workspace = workspaceFromDocument(document());
+    const history = createWorkspaceHistory();
+    const commands = [
+      { type: "update-item-booking", commandId: "clear-booking", itemId: "item_1" },
+      { type: "update-trip-budget-target", commandId: "clear-budget" },
+      {
+        type: "update-item-time",
+        commandId: "same-time",
+        itemId: "item_1",
+        value: workspace.itemsById["item_1"]!.time
+      }
+    ] as const;
+    for (const command of commands) {
+      const result = executeWorkspaceCommand(workspace, command);
+      expect(result).toMatchObject({
+        applied: false,
+        failure: { code: "NO_CHANGE" },
+        patches: [],
+        inversePatches: [],
+        affectedEntityIds: []
+      });
+      expect(recordCommand(history, result)).toEqual(history);
+    }
   });
   it("applies five commands and restores the exact state through multi-step undo/redo", () => {
     let workspace = workspaceFromDocument(document());
