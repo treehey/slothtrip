@@ -20,7 +20,10 @@ export interface SyntaxRepairAction {
   originalRange: { start: number; end: number };
   replacement: string;
   /** Opaque parser/tokenizer evidence; callers cannot manufacture this with plain input. */
-  evidence: { kind: "tokenizer"; structuralRange: { start: number; end: number } };
+  evidence: {
+    context: "bom" | "fence" | "json-comment" | "trailing-comma" | "json-delimiter";
+    structuralRange: { start: number; end: number };
+  };
 }
 
 /** Explicitly rejects shortcuts that can mutate JSON strings or URLs. */
@@ -30,6 +33,14 @@ export function isValidSyntaxRepairDecision(decision: SyntaxRepairDecision): boo
   if (decision.repairedToOriginalOffset.length !== decision.repairedText.length + 1) return false;
   if (decision.repairedToOriginalOffset[0] !== 0) return false;
   if (decision.repairedToOriginalOffset.at(-1) !== decision.originalText.length) return false;
+  if (new Set(decision.repairs.map((repair) => repair.id)).size !== decision.repairs.length)
+    return false;
+  if (
+    !decision.repairs.every((repair) =>
+      isWellFormedSyntaxRepairAction(repair, decision.originalText)
+    )
+  )
+    return false;
   return decision.repairedToOriginalOffset.every(
     (offset, index, values) =>
       Number.isInteger(offset) &&
@@ -38,12 +49,25 @@ export function isValidSyntaxRepairDecision(decision: SyntaxRepairDecision): boo
       (index === 0 || offset >= values[index - 1]!)
   );
 }
-export function hasTokenizerEvidence(action: SyntaxRepairAction, originalText: string): boolean {
+/** Shape validation only: it neither verifies evidence provenance nor authorizes a repair. */
+export function isWellFormedSyntaxRepairAction(
+  action: SyntaxRepairAction,
+  originalText: string
+): boolean {
   return (
     action.originalRange.start >= 0 &&
     action.originalRange.end >= action.originalRange.start &&
     action.originalRange.end <= originalText.length &&
-    action.evidence.kind === "tokenizer" &&
+    action.id.length > 0 &&
+    (
+      {
+        BOM: "bom",
+        SINGLE_FENCE: "fence",
+        JSON_COMMENT: "json-comment",
+        TRAILING_COMMA: "trailing-comma",
+        SMART_QUOTE: "json-delimiter"
+      } as const
+    )[action.code] === action.evidence.context &&
     action.evidence.structuralRange.start <= action.originalRange.start &&
     action.originalRange.end <= action.evidence.structuralRange.end
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  hasTokenizerEvidence,
+  isWellFormedSyntaxRepairAction,
   isValidSyntaxRepairDecision,
   type SyntaxRepairDecision
 } from "./syntax-repair-contract.js";
@@ -17,13 +17,13 @@ describe("M4 syntax repair boundary", () => {
 
   it("does not authorize quote rewrites that could alter strings or URLs", () => {
     expect(
-      hasTokenizerEvidence(
+      isWellFormedSyntaxRepairAction(
         {
           id: "repair_quote",
           code: "SMART_QUOTE",
           originalRange: { start: 0, end: 1 },
           replacement: '"',
-          evidence: { kind: "tokenizer", structuralRange: { start: 2, end: 3 } }
+          evidence: { context: "json-delimiter", structuralRange: { start: 2, end: 3 } }
         },
         "https://example.test/“path”"
       )
@@ -41,7 +41,7 @@ describe("M4 syntax repair boundary", () => {
           code: "SMART_QUOTE",
           originalRange: { start: 1, end: 2 },
           replacement: '"',
-          evidence: { kind: "tokenizer", structuralRange: { start: 1, end: 2 } }
+          evidence: { context: "json-delimiter", structuralRange: { start: 1, end: 2 } }
         }
       ],
       repairedToOriginalOffset: Array.from(
@@ -51,6 +51,6 @@ describe("M4 syntax repair boundary", () => {
     };
     expect(result.repairedToOriginalOffset[1]).toBe(1);
     expect(isValidSyntaxRepairDecision(result)).toBe(true);
-    expect(hasTokenizerEvidence(result.repairs[0]!, result.originalText)).toBe(true);
+    expect(isWellFormedSyntaxRepairAction(result.repairs[0]!, result.originalText)).toBe(true);
   });
 });

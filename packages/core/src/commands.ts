@@ -249,6 +249,11 @@ export function executeWorkspaceCommand(
     }
   });
   const generatedIssues = validateWorkspaceInvariants(next);
+  if (patches.length === 0 || inversePatches.length === 0)
+    return failure(workspace, command.commandId, {
+      code: "NO_CHANGE",
+      messageKey: "workspace.command.noChange"
+    });
   if (generatedIssues.length > 0)
     return failure(
       workspace,

@@ -75,10 +75,10 @@ export function selectTransportReliability(
     segment.fileStatus === "verified"
   )
     return { label: "confirmed", routeStatus };
+  if (segment.origin === "ai" || segment.fileSource === "ai" || segment.fileStatus === "suggested")
+    return { label: "estimated", routeStatus };
   if (segment.origin === "provider" || segment.fileSource === "map")
     return { label: "reference", routeStatus };
-  if (segment.origin === "ai" || segment.fileSource === "ai")
-    return { label: "estimated", routeStatus };
   return { label: "pending", routeStatus };
 }
 
