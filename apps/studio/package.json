@@ -10,11 +10,19 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@dnd-kit/react": "0.5.0",
+    "@reduxjs/toolkit": "2.12.0",
     "@slothtrip/core": "workspace:*",
     "@slothtrip/prompts": "workspace:*",
     "@slothtrip/schema": "workspace:*",
     "@slothtrip/storage": "workspace:*",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-aria-components": "1.20.0",
+    "react-dom": "^19.2.0",
+    "react-redux": "9.3.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.3",
+    "tailwindcss": "4.3.3"
   }
 }

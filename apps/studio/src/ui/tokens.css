@@ -1,0 +1,11 @@
+@theme {
+  --color-trip-ink: #15201d;
+  --color-trip-surface: #ffffff;
+  --color-trip-canvas: #f2f5f1;
+  --color-trip-accent: #315a43;
+  --radius-trip-control: 0.75rem;
+}
+
+:root {
+  --trip-focus-ring: 0 0 0 3px rgb(49 90 67 / 35%);
+}

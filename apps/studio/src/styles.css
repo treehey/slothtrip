@@ -1,3 +1,6 @@
+@import "tailwindcss";
+@import "./ui/tokens.css";
+
 :root {
   color: #15201d;
   background: #f2f5f1;
