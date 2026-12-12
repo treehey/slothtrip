@@ -1,4 +1,9 @@
-import type { ExpenseChanges, WorkspaceHistory } from "@slothtrip/core";
+import type {
+  EditableItemField,
+  ExpenseChanges,
+  TripIssue,
+  WorkspaceHistory
+} from "@slothtrip/core";
 import type { ImportPreview, ImportRequest } from "@slothtrip/importer";
 import type { Booking, Money, Source, TimeSpec } from "@slothtrip/schema";
 import type { AutosaveStatus, SnapshotRecord, WorkspaceRecord } from "@slothtrip/storage";
@@ -34,11 +39,23 @@ export interface StudioState {
   };
   history: WorkspaceHistory;
   persistence: { status: AutosaveStatus; snapshots: SnapshotRecord[] };
-  export: { phase: "idle" | "exporting" | "ready" | "failed"; lastJson?: string };
+  export: {
+    phase: "idle" | "exporting" | "ready" | "failed";
+    lastJson?: string;
+    issues?: TripIssue[];
+  };
 }
 
 export type StudioIntent =
   | { type: "open-example" }
+  | { type: "cancel-import" }
+  | { type: "flush" }
+  | {
+      type: "update-item-field";
+      itemId: string;
+      field: EditableItemField;
+      value: string | undefined;
+    }
   | {
       type: "copy-official-prompt";
       phase: "discuss" | "generate" | "repair";
@@ -68,7 +85,7 @@ export type StudioOutcome =
   | { status: "rejected"; code: string; messageKey: string }
   | { status: "unavailable"; code: string; messageKey: string };
 
-/** M4-A freezes the view seam; orchestration is deliberately deferred to M4-B. */
+/** The single interface between views and local workspace orchestration. */
 export interface StudioRuntime {
   start(): Promise<StudioOutcome>;
   dispatch(intent: StudioIntent): Promise<StudioOutcome>;

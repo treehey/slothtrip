@@ -4,6 +4,7 @@ export { mapWorkspaceToTripSpec, toWorkspaceDocument } from "./workspace.js";
 export { validateWorkspaceInvariants } from "./invariants.js";
 export { executeWorkspaceCommand } from "./commands.js";
 export type {
+  EditableItemField,
   CommandFailure,
   CommandResult,
   ExpenseChanges,
