@@ -48,6 +48,31 @@ test("drags from the keyboard and drops on another day by pointer", async ({ pag
   await expect(page.getByRole("heading", { name: /刺激项目二选一/ })).toBeVisible();
   await expect(page.locator(".stop-main").last()).toContainText("抵达清远站");
 });
+test("shares date and item between the timeline and the local place list", async ({ page }) => {
+  await openPlan(page);
+  await page.getByText("古龙峡漂流", { exact: true }).click();
+  const places = page.getByRole("button", { name: "地点", exact: true });
+  const timeline = page.getByRole("button", { name: "日程", exact: true });
+  await places.click();
+  await expect(
+    page.getByLabel("当天地点").getByRole("button", { name: /古龙峡漂流/ })
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("项目名称")).toHaveValue("古龙峡漂流");
+  await timeline.click();
+  await expect(page.getByRole("button", { name: /^古龙峡漂流/ })).toHaveAttribute(
+    "aria-pressed",
+    "true"
+  );
+  await page.getByLabel("收起详情").click();
+  for (const width of [320, 360, 390, 768, 1024, 1366]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const mode of [places, timeline]) {
+      await mode.click();
+      await expect(mode).toHaveAttribute("aria-pressed", "true");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+  }
+});
 test("edits, schedules, undoes, saves and restores", async ({ page }) => {
   await openPlan(page);
   await page.getByText("第 2 天", { exact: true }).click();

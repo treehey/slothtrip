@@ -110,6 +110,54 @@ function TimelineStop({ stop, selected }: { stop: Stop; selected: boolean }) {
     </li>
   );
 }
+function Places({ plan }: { plan: PlanData }) {
+  const { state, dispatch } = useStudio();
+  return (
+    <section className="places" aria-label="当天地点">
+      <p className="subtle">按日程顺序核对地点。地图和实时路线暂未接入。</p>
+      {plan.items.map(({ item, place, placeLabel, time }, index) => {
+        const pending =
+          place && plan.issues.some((i) => i.placeId === place.id && i.severity === "error");
+        return (
+          <div key={item.id} className="place-row">
+            <button
+              aria-pressed={state.selection.selectedItemId === item.id}
+              onClick={() => dispatch({ type: "select-item", itemId: item.id })}
+            >
+              <span className="day-number">{String(index + 1).padStart(2, "0")}</span>
+              <span>
+                <strong>{place?.name ?? item.title}</strong>
+                <small>
+                  {time} · {place ? item.title : "尚未指定地点"}
+                </small>
+                {place && (
+                  <small>
+                    {[
+                      placeLabel,
+                      place.address,
+                      place.geo ? "坐标系 " + (place.geo.crs ?? "未知") : "缺少坐标"
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
+                )}
+              </span>
+            </button>
+            {pending && (
+              <button
+                className="link"
+                onClick={() => dispatch({ type: "confirm-place-match", placeId: place.id })}
+              >
+                确认地点
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 function Review({
   plan,
   close,
@@ -235,6 +283,22 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
           <Brand />
         </button>
         <SaveStatus />
+        <div className="modes" role="group" aria-label="切换视图">
+          <button
+            aria-pressed={state.selection.mode === "plan"}
+            onClick={() => dispatch({ type: "set-mode", mode: "plan" })}
+          >
+            <Icon name="list" size={16} />
+            日程
+          </button>
+          <button
+            aria-pressed={state.selection.mode === "map"}
+            onClick={() => dispatch({ type: "set-mode", mode: "map" })}
+          >
+            <Icon name="pin" size={16} />
+            地点
+          </button>
+        </div>
         <div className="row controls">
           <HistoryButtons />
           <button
@@ -299,11 +363,15 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
             </div>
             <h2>{day?.title ?? "当日日程"}</h2>
             {day?.notes && <p className="subtle">{day.notes}</p>}
-            <ol className="timeline">
-              {items.map((stop) => (
-                <TimelineStop key={stop.item.id} stop={stop} selected={selected === stop} />
-              ))}
-            </ol>
+            {state.selection.mode === "map" ? (
+              <Places plan={plan} />
+            ) : (
+              <ol className="timeline">
+                {items.map((stop) => (
+                  <TimelineStop key={stop.item.id} stop={stop} selected={selected === stop} />
+                ))}
+              </ol>
+            )}
             {!items.length && <p className="empty">这一天还没有安排。</p>}
             <div className="row between subtotal">
               <span className="row">

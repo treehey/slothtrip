@@ -1,3 +1,84 @@
+.modes {
+  display: flex;
+  gap: 2px;
+  background: #f1f4f0;
+  padding: 4px;
+  border-radius: 11px;
+}
+.modes button {
+  border-radius: 8px;
+  font-size: 14px;
+  padding: 6px 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.modes [aria-pressed="true"] {
+  background: white;
+  color: var(--accent);
+  box-shadow: 0 1px 4px #15382a15;
+}
+.places {
+  margin: 22px 0;
+  display: grid;
+  gap: 10px;
+}
+.place-row {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: white;
+}
+.place-row button:first-child {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+  padding: 14px;
+}
+.place-row button:first-child:focus-visible {
+  outline-offset: -3px;
+}
+.place-row .day-number {
+  flex: none;
+}
+.place-row:hover,
+.place-row:has([aria-pressed="true"]) {
+  border-color: var(--accent);
+  background: #eff8f1;
+}
+.place-row small {
+  display: block;
+  margin-top: 4px;
+}
+.place-row .link {
+  padding-right: 14px;
+  flex: none;
+}
+@media (max-width: 1019px) {
+  .modes button {
+    padding: 5px 8px;
+  }
+  .toolbar {
+    gap: 6px;
+  }
+}
+@media (max-width: 760px) {
+  .modes {
+    grid-column: span 2;
+    grid-row: 3;
+    justify-content: stretch;
+  }
+  .modes button {
+    flex: 1;
+    justify-content: center;
+  }
+}
 .grip {
   cursor: grab;
   touch-action: none;

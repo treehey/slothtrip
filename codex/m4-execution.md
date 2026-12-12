@@ -46,3 +46,8 @@ Based on `f80fd7a`. Added dnd-kit handles, day drop targets, up/down/day control
 ## M4-F · 2026-12-12
 
 Based on `1803b69`. Core checks run before download. A successful handoff updates the revision baseline outside history. Restore marks the snapshot dirty. Added source editing, grouped text Undo, expired preview cleanup, restricted test database injection and smaller build chunks. `pnpm check` passed 220 tests in 22 files. `pnpm build` passed. `pnpm test:e2e` passed 10 Chromium tests, including a simulated write failure + retry, disabled IndexedDB, a captured r2 JSON file with edited source/booking/budget, re-import and snapshot recovery. Next verify the packaged build and record the milestone review.
+
+
+## M4-F review follow-up · 2026-12-12
+
+Based on `ca019d2`. The shared selection seam now has two visible views. A local list makes the future map area useful for checking the current day’s place names, with an explicit notice that map and live routing are unavailable. No provider, tile, model or network dependency was added. Re-ran `pnpm check` (22 files, 220 tests), `pnpm build` and `pnpm test:e2e` (11 tests). The two views preserve selection and have no document overflow at 320, 360, 390, 768, 1024 and 1366 CSS pixels.
