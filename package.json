@@ -10,6 +10,8 @@
   },
   "scripts": {
     "dev": "pnpm --filter @slothtrip/studio dev",
+    "start": "pnpm --filter @slothtrip/studio build && node tooling/serve-studio.mjs --project",
+    "package:local": "pnpm --filter @slothtrip/studio build && pwsh -NoProfile -File tooling/package-studio.ps1",
     "build": "pnpm -r --if-present build",
     "lint": "eslint . --max-warnings=0",
     "format:check": "prettier --check \"apps/**/*.{css,html,json,ts,tsx}\" \"packages/**/*.{json,ts}\" \"tooling/**/*.ts\" \"*.{json,mjs,yaml,yml}\" \".github/workflows/**/*.yml\"",
