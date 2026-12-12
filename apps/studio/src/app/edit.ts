@@ -19,7 +19,12 @@ export function edit(
       ? { ...result, affectedEntityIds: [] as string[], selectedItemId: undefined }
       : undefined;
   }
-  const commandId = intent.type + ":" + crypto.randomUUID();
+  const commandId =
+    intent.type +
+    ":" +
+    (intent.type === "update-item-field" && intent.editId
+      ? [intent.itemId, intent.field, intent.editId].join("/")
+      : crypto.randomUUID());
   function commandFor(): WorkspaceCommand | undefined {
     switch (intent.type) {
       case "confirm-place-match":
@@ -62,9 +67,21 @@ export function edit(
   if (!command) return undefined;
   const result = executeWorkspaceCommand(domain, command);
   if (!result.applied) return undefined;
+  // One field focus is a single undo step even though each keystroke is autosaved.
+  const previous = history.undo.at(-1);
+  const grouped =
+    previous?.commandId === commandId &&
+    intent.type === "update-item-field" &&
+    history.redo.length === 0;
+  const nextHistory = grouped
+    ? recordCommand(
+        { ...history, undo: history.undo.slice(0, -1) },
+        { ...result, inversePatches: previous.inversePatches }
+      )
+    : recordCommand(history, result);
   return {
     workspace: result.next,
-    history: recordCommand(history, result),
+    history: nextHistory,
     affectedEntityIds: result.affectedEntityIds,
     selectedItemId:
       command.type === "schedule-candidate"

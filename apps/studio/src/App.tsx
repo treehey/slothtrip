@@ -7,10 +7,15 @@ import { Landing, Guide, ImportPanel } from "./Start.js";
 
 export function App() {
   const params = new URLSearchParams(window.location.search);
+  const databaseName = params.get("studio-test");
+  const options =
+    databaseName && /^e2e-m4-[a-z0-9-]{1,64}$/.test(databaseName)
+      ? { storage: { databaseName } }
+      : undefined;
   const probe = params.get("m3-persistence-probe");
   if (probe?.startsWith("e2e-m3-")) return <M3PersistenceProbe databaseName={probe} />;
   return (
-    <StudioRuntimeProvider>
+    <StudioRuntimeProvider options={options}>
       <Session />
     </StudioRuntimeProvider>
   );

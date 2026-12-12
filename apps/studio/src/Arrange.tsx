@@ -167,6 +167,7 @@ const actions: Record<string, string> = {
   "move-item": "跨日移动",
   "update-item-field": "编辑项目",
   "confirm-place-match": "确认地点",
+  "update-item-sources": "修改来源",
   "update-item-time": "修改时间",
   "update-item-booking": "修改预约",
   "update-expense": "修改费用",

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("opens local Studio with three entry paths", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/?studio-test=e2e-m4-smoke");
 
   await expect(page.getByText("SlothTrip Studio")).toBeVisible();
   await expect(page.getByText(/TripSpec 1.1.0/)).toBeVisible();

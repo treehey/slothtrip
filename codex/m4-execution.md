@@ -41,3 +41,8 @@ Built on `7a6ceca`. Plan uses shared selection, ordered selectors, real expenses
 ## M4-E · 2026-12-12
 
 Based on `f80fd7a`. Added dnd-kit handles, day drop targets, up/down/day controls, explicit candidate returns, and keyboard undo/redo. The default 10 px keyboard movement was too small for the timeline. Configured one typical card step and verified the highlighted target before dropping. Studio Vitest passed 11 tests. Chromium passed pointer, alternate controls, refresh and mobile flows and the new keyboard + cross-day test after the sensor change. Next exercise a real downloaded file through the same importer.
+
+
+## M4-F · 2026-12-12
+
+Based on `1803b69`. Core checks run before download. A successful handoff updates the revision baseline outside history. Restore marks the snapshot dirty. Added source editing, grouped text Undo, expired preview cleanup, restricted test database injection and smaller build chunks. `pnpm check` passed 220 tests in 22 files. `pnpm build` passed. `pnpm test:e2e` passed 10 Chromium tests, including a simulated write failure + retry, disabled IndexedDB, a captured r2 JSON file with edited source/booking/budget, re-import and snapshot recovery. Next verify the packaged build and record the milestone review.

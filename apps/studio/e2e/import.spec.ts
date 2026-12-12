@@ -7,7 +7,7 @@ test("guides both prompt steps and keeps a paste isolated until confirmation", a
   context
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.goto("/");
+  await page.goto("/?studio-test=e2e-m4-import");
   await page.getByRole("button", { name: /和 AI 一起规划/ }).click();
   await page.getByText("复制商讨提示词").click();
   await expect(page.getByText("已复制")).toBeVisible();

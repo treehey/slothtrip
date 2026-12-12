@@ -146,8 +146,8 @@ export function Guide({ close, enter }: { close: () => void; enter: () => void }
           : "把提示词粘贴到常用的 AI，告诉它日期、同行人数和偏好。对日程满意后，再进入下一步。"}
       </p>
       <blockquote>
-        {prompt.content.split("\n\n{")[0]?.slice(0, 340)}
-        {second ? "…" : ""}
+        {prompt.content.split("\n\n{")[0]?.split("\n\n- Output")[0]?.slice(0, 340)}
+        {second ? "（复制时包含完整格式说明）" : ""}
       </blockquote>
       <p className="subtle">这里只复制文字，不读取对话，也不会替你发送资料。</p>
       <div className="actions">

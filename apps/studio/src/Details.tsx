@@ -288,6 +288,8 @@ export function Details({
   const { dispatch } = useStudio();
   const { item, place, costs } = stop;
   const [failure, fail] = useState(false);
+  const [emptyTitle, setEmptyTitle] = useState(false);
+  const [adding, setAdding] = useState(false);
   const issues = plan.issues.filter(
     (i) => i.itemId === item.id || (place && i.placeId === place.id)
   );
@@ -300,14 +302,20 @@ export function Details({
       <label>
         项目名称
         <input
-          value={item.title}
+          value={emptyTitle ? "" : item.title}
+          onFocus={(e) => {
+            e.currentTarget.dataset.edit = crypto.randomUUID();
+          }}
+          onBlur={() => setEmptyTitle(false)}
           required
           onChange={(e) => {
+            setEmptyTitle(!e.target.value.trim());
             if (e.target.value.trim())
               void save({
                 type: "update-item-field",
                 itemId: item.id,
                 field: "title",
+                editId: e.currentTarget.dataset.edit,
                 value: e.target.value
               });
           }}
@@ -390,12 +398,16 @@ export function Details({
         <textarea
           rows={2}
           value={item.notes ?? ""}
+          onFocus={(e) => {
+            e.currentTarget.dataset.edit = crypto.randomUUID();
+          }}
           placeholder="补充集合地点、注意事项…"
           onChange={(e) =>
             save({
               type: "update-item-field",
               itemId: item.id,
               field: "notes",
+              editId: e.currentTarget.dataset.edit,
               value: e.target.value || undefined
             })
           }
@@ -418,9 +430,69 @@ export function Details({
                 (s.title ?? s.platform)
               )}
               <small>{s.summary ?? s.note}</small>
+              {item.sources?.some((source) => source.id === s.id) && (
+                <button
+                  className="link"
+                  onClick={() =>
+                    save({
+                      type: "update-item-sources",
+                      itemId: item.id,
+                      value: (item.sources ?? []).filter((source) => source.id !== s.id)
+                    })
+                  }
+                >
+                  移除来源
+                </button>
+              )}
             </p>
           ))}
         </details>
+      )}
+      {adding ? (
+        <form
+          className="stack"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            const title = String(form.get("name")).trim(),
+              url = String(form.get("url")).trim();
+            if (!title) return;
+            const result = await dispatch({
+              type: "update-item-sources",
+              itemId: item.id,
+              value: [
+                ...(item.sources ?? []),
+                {
+                  id: "source_" + crypto.randomUUID(),
+                  platform: url ? "website" : "other",
+                  title,
+                  ...(url ? { url } : {})
+                }
+              ]
+            });
+            fail(result.status !== "accepted");
+            if (result.status === "accepted") setAdding(false);
+          }}
+        >
+          <label>
+            来源名称
+            <input required name="name" maxLength={160} />
+          </label>
+          <label>
+            网址（可选）
+            <input name="url" type="url" pattern="https?://.+" placeholder="https://" />
+          </label>
+          <div className="row">
+            <button className="secondary">保存来源</button>
+            <button type="button" className="link" onClick={() => setAdding(false)}>
+              取消
+            </button>
+          </div>
+        </form>
+      ) : (
+        <button className="link" onClick={() => setAdding(true)}>
+          添加项目来源
+        </button>
       )}
       {!!issues.length && (
         <details>

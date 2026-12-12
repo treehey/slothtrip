@@ -110,7 +110,15 @@ function TimelineStop({ stop, selected }: { stop: Stop; selected: boolean }) {
     </li>
   );
 }
-function Review({ plan, close }: { plan: PlanData; close: () => void }) {
+function Review({
+  plan,
+  close,
+  exporting
+}: {
+  plan: PlanData;
+  close: () => void;
+  exporting: boolean;
+}) {
   const { state, dispatch } = useStudio();
   const issues =
     state.export.phase === "failed" && state.export.issues?.length
@@ -153,6 +161,22 @@ function Review({ plan, close }: { plan: PlanData; close: () => void }) {
           </li>
         ))}
       </ul>
+      {exporting && state.export.phase === "failed" && !state.export.issues && (
+        <p role="alert">无法启动下载，请检查浏览器权限后重试。</p>
+      )}
+      {exporting && errors.length === 0 && (
+        <button
+          className="primary"
+          disabled={state.export.phase === "exporting"}
+          onClick={async () => {
+            const result = await dispatch({ type: "export-json" });
+            if (result.status === "accepted") close();
+          }}
+        >
+          <Icon name="export" />
+          下载 JSON
+        </button>
+      )}
     </>
   );
 }
@@ -192,7 +216,7 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
   const { state, dispatch } = useStudio();
   const plan = selectPlan(state);
   const { day, days, items, trip } = plan;
-  const [panel, open] = useState<"budget" | "issues" | "versions" | null>(null);
+  const [panel, open] = useState<"budget" | "issues" | "versions" | "export" | null>(null);
   const selected = items.find((s) => s.item.id === state.selection.selectedItemId);
   const isCompact = useSyncExternalStore(subscribeSize, compact);
   const dismiss = () => open(null);
@@ -224,6 +248,10 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
           <button className="secondary" onClick={startImport}>
             <Icon name="import" />
             导入
+          </button>
+          <button className="primary" onClick={() => open("export")}>
+            <Icon name="export" />
+            导出 JSON
           </button>
         </div>
       </header>
@@ -350,9 +378,13 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
           {inspector}
         </Panel>
       )}
-      {panel === "issues" && (
-        <Panel title="行程检查" onClose={dismiss}>
-          <Review plan={plan} close={dismiss} />
+      {(panel === "issues" || panel === "export") && (
+        <Panel
+          title={panel === "export" ? "导出行程" : "行程检查"}
+          onClose={dismiss}
+          locked={state.export.phase === "exporting"}
+        >
+          <Review plan={plan} close={dismiss} exporting={panel === "export"} />
         </Panel>
       )}
       {panel === "budget" && (

@@ -20,9 +20,11 @@ import {
   type StudioState
 } from "./contracts.js";
 import { edit } from "./edit.js";
+import { browserDownload, prepareDownload, type Download } from "./download.js";
 
 export interface RuntimeOptions {
   storage?: StorageFactoryOptions;
+  download?: Download;
   delayMs?: number;
   copy?: (text: string) => Promise<void>;
 }
@@ -101,6 +103,9 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
         lifecycle = new AutosaveLifecycleAdapter(autosave, window, document);
         lifecycle.start();
       }
+      // Run M3 expiry once per session instead of retaining abandoned previews forever.
+      await backend.repositories.cleanup();
+      if (disposed) return rejected("closed");
       let recent = await backend.repositories.workspaces.getMostRecent();
       if (!recent.ok && backend.kind === "memory")
         recent = await backend.repositories.workspaces.getMostRecent();
@@ -202,12 +207,58 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
           return rejected("snapshot");
         if (!(await autosave.flush()).ok || disposed) return rejected("save");
         const result = await backend.repositories.snapshots.restore(intent.snapshotId);
-        return result.ok ? activate(result.value) : rejected("snapshot");
+        if (!result.ok) return rejected("snapshot");
+        // A snapshot stores domain data without the dirty flag. Restoring is a new edit.
+        const restored = { ...result.value, dirty: true };
+        await activate(restored);
+        patch({ persistence: { ...state().persistence, status: "unsaved" } });
+        autosave.schedule();
+        await autosave.flush();
+        return accepted;
       }
     }
     if (!record) return rejected("missing");
     const domain = record.domain;
     switch (intent.type) {
+      case "export-json": {
+        patch({ export: { phase: "exporting" } });
+        const result = prepareDownload(record);
+        if (result.status !== "exportable" || !result.document || !result.json) {
+          patch({ export: { phase: "failed", issues: result.issues } });
+          return rejected("invalid");
+        }
+        try {
+          await (options.download ?? browserDownload)(
+            "SlothTrip-" + domain.trip.start_date + "-r" + (result.revision ?? 1) + ".json",
+            result.json
+          );
+        } catch {
+          patch({ export: { phase: "failed" } });
+          return rejected("download");
+        }
+        if (disposed) return rejected("closed");
+        const meta = {
+          ...domain.meta,
+          revision: result.revision,
+          updatedAt: result.document.updated_at
+        };
+        patch({
+          workspace: {
+            record: {
+              ...record,
+              domain: { ...domain, meta },
+              dirty: false,
+              baseRevision: result.revision ?? record.baseRevision,
+              updatedAt: new Date().toISOString()
+            }
+          },
+          persistence: { ...state().persistence, status: "unsaved" },
+          export: { phase: "ready", lastJson: result.json, issues: result.issues }
+        });
+        autosave.schedule();
+        await autosave.flush();
+        return accepted;
+      }
       case "select-day":
         if (!domain.dayOrder.includes(intent.dayId)) return rejected("day");
         patch({

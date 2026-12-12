@@ -39,8 +39,12 @@ export function repairStructuredText(originalText: string): SyntaxRepairDecision
     replace(0, 1, "BOM", "bom");
     start = 1;
   }
-  const fences = [...text.slice(start).matchAll(/^[ \t]*```([^\r\n]*)/gm)];
-  for (const fence of fences) fence.index += start;
+  const fences: RegExpExecArray[] = [];
+  for (const fence of text.slice(start).matchAll(/^[ \t]*```([^\r\n]*)/gm)) {
+    if (fences.length >= 2) return blocked("multiple_fences");
+    fence.index += start;
+    fences.push(fence);
+  }
   if (fences.length) {
     if (fences.length !== 2) return blocked("multiple_fences");
     const [open, close] = fences as [RegExpExecArray, RegExpExecArray];
@@ -122,7 +126,10 @@ export function repairStructuredText(originalText: string): SyntaxRepairDecision
     originalText,
     repairedText,
     repairs,
-    repairedToOriginalOffset: Array.from({ length: text.length + 1 }, (_, i) => i)
+    // Syntax repairs are width-preserving. Allocate the optional map only for consumers that inspect it.
+    get repairedToOriginalOffset() {
+      return Array.from({ length: text.length + 1 }, (_, i) => i);
+    }
   };
 }
 

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
 async function openPlan(page: Page) {
-  await page.goto("/");
+  await page.goto("/?studio-test=e2e-m4-plan");
   await page.getByText("打开示例行程").click();
   await page.getByText(/确认导入/).click();
   await expect(page.getByText("已保存到本机")).toBeVisible();

@@ -55,6 +55,7 @@ export type StudioIntent =
       type: "update-item-field";
       itemId: string;
       field: EditableItemField;
+      editId?: string;
       value: string | undefined;
     }
   | {

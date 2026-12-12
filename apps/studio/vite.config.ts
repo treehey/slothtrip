@@ -3,5 +3,19 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()]
+  plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes("/node_modules/")) return;
+          if (id.includes("/@dnd-kit/")) return "arrange";
+          if (["/yaml/", "/ajv/", "/ajv-formats/", "/dexie/"].some((part) => id.includes(part)))
+            return "data";
+          if (["/react/", "/react-dom/", "/scheduler/"].some((part) => id.includes(part)))
+            return "react";
+        }
+      }
+    }
+  }
 });

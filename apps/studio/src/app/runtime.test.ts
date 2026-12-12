@@ -25,6 +25,49 @@ const title = (s: StudioRuntime) =>
   s.getState().workspace.record?.domain.itemsById[rename.itemId]?.title;
 
 describe("local Studio runtime", () => {
+  it("gates errors, honors failed downloads, and advances revision only on successful changed exports", async () => {
+    const download = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue(undefined);
+    const s = createStudioRuntime({ storage: { forceMemory: true }, download });
+    await s.start();
+    await s.dispatch(await example(s));
+    expect((await s.dispatch({ type: "export-json" })).status).toBe("rejected");
+    expect(download).not.toHaveBeenCalled();
+    for (const issue of s.getState().export.issues ?? []) {
+      if (issue.code === "PLACE_CONFIRMATION_REQUIRED" && issue.placeId)
+        await s.dispatch({ type: "confirm-place-match", placeId: issue.placeId });
+    }
+    await s.dispatch(rename);
+    const entries = s.getState().history.undo.length;
+    expect((await s.dispatch({ type: "export-json" })).status).toBe("rejected");
+    expect(s.getState().workspace.record).toMatchObject({ dirty: true, baseRevision: 1 });
+    await s.dispatch({ type: "export-json" });
+    expect(s.getState().workspace.record).toMatchObject({ dirty: false, baseRevision: 2 });
+    await s.dispatch({ type: "export-json" });
+    expect(JSON.parse(s.getState().export.lastJson!).revision).toBe(2);
+    expect(s.getState().history.undo.length).toBe(entries);
+    await s.dispatch({ type: "undo" });
+    expect(s.getState().workspace.record).toMatchObject({ dirty: true, baseRevision: 2 });
+    expect(title(s)).toBe("古龙峡漂流");
+    s.dispose();
+  });
+  it("keeps day and item selection across view modes without cloning the editable record", async () => {
+    const s = createStudioRuntime({ storage: { forceMemory: true } });
+    await s.start();
+    await s.dispatch(await example(s));
+    const record = s.getState().workspace.record;
+    await s.dispatch({ type: "select-item", itemId: "item_checkout" });
+    await s.dispatch({ type: "set-mode", mode: "map" });
+    expect(s.getState().selection).toMatchObject({
+      currentDayId: "day_20260817",
+      selectedItemId: "item_checkout",
+      mode: "map"
+    });
+    expect(s.getState().workspace.record).toBe(record);
+    s.dispose();
+  });
   it("boots empty, confirms an isolated preview, saves, and restores without stale undo", async () => {
     const storage = { databaseName: crypto.randomUUID() };
     const s = createStudioRuntime({ storage });
@@ -88,6 +131,19 @@ describe("local Studio runtime", () => {
     expect(s.getState().persistence.status).toBe("saved");
     s.dispose();
   });
+  it("coalesces text within a focus while preserving both undo and redo", async () => {
+    const s = createStudioRuntime({ storage: { forceMemory: true } });
+    await s.start();
+    await s.dispatch(await example(s));
+    for (const value of ["散", "散步", "散步看湖"])
+      await s.dispatch({ ...rename, editId: "focus", value });
+    expect(s.getState().history.undo).toHaveLength(1);
+    await s.dispatch({ type: "undo" });
+    expect(title(s)).toBe("古龙峡漂流");
+    await s.dispatch({ type: "redo" });
+    expect(title(s)).toBe("散步看湖");
+    s.dispose();
+  });
   it("flushes before replacing and restores an atomic before-import snapshot", async () => {
     const s = createStudioRuntime({ storage: { forceMemory: true } });
     await s.start();
@@ -97,6 +153,7 @@ describe("local Studio runtime", () => {
     const snapshot = s.getState().persistence.snapshots[0]!;
     expect(snapshot.kind).toBe("before_import");
     await s.dispatch({ type: "restore-snapshot", snapshotId: snapshot.id });
+    expect(s.getState().workspace.record?.dirty).toBe(true);
     expect(title(s)).toBe(rename.value);
     s.dispose();
   });
