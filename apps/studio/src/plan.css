@@ -1,3 +1,41 @@
+.grip {
+  cursor: grab;
+  touch-action: none;
+  color: #8a9c93;
+  margin-right: 7px;
+}
+.dragging {
+  box-shadow: 0 6px 30px #133f3133;
+}
+.over > .stop,
+.rail nav button.over {
+  background: #ddefdc;
+  box-shadow: 0 0 0 2px #287c56;
+}
+.history-controls {
+  gap: 3px;
+  border-right: 1px solid var(--line);
+  padding-right: 9px;
+}
+.move-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+}
+.move-controls button {
+  padding: 8px 10px;
+}
+@media (max-width: 760px) {
+  .history-controls {
+    margin-right: auto;
+    padding-right: 4px;
+  }
+  .grip {
+    margin: 0;
+    min-width: 28px;
+    padding: 4px;
+  }
+}
 .studio {
   --edge: clamp(20px, 3vw, 48px);
   min-height: 100vh;

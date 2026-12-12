@@ -36,3 +36,8 @@ Based on `c00d0f7`. Added a self-contained Qingyuan cover, bilingual prompt flow
 ## M4-D · 2026-12-12
 
 Built on `7a6ceca`. Plan uses shared selection, ordered selectors, real expenses, route status and issue references. User-confirmed place names resolve the sample’s five blocking matches separately from missing coordinates. Component test `pnpm exec vitest run apps/studio/src/Plan.test.tsx`, Studio typecheck and source lint passed. Chrome inspected at 1366 × 845 and 390 × 844. Next add drag targets, controls and history.
+
+
+## M4-E · 2026-12-12
+
+Based on `f80fd7a`. Added dnd-kit handles, day drop targets, up/down/day controls, explicit candidate returns, and keyboard undo/redo. The default 10 px keyboard movement was too small for the timeline. Configured one typical card step and verified the highlighted target before dropping. Studio Vitest passed 11 tests. Chromium passed pointer, alternate controls, refresh and mobile flows and the new keyboard + cross-day test after the sensor change. Next exercise a real downloaded file through the same importer.

@@ -15,6 +15,7 @@ import { Budget, BudgetOverview, Details } from "./Details.js";
 import { Brand, Icon } from "./ui/Icon.js";
 import { Panel } from "./ui/Panel.js";
 import { Landscape } from "./ui/Landscape.js";
+import { Arrange, DayTarget, DragCard, HistoryButtons, MoveControls } from "./Arrange.js";
 import "./plan.css";
 
 function subscribeSize(listener: () => void) {
@@ -78,7 +79,7 @@ function TimelineStop({ stop, selected }: { stop: Stop; selected: boolean }) {
         <span className={`symbol ${stop.icon}`}>
           <Icon name={stop.icon} size={20} />
         </span>
-        <div className={selected ? "stop chosen" : "stop"}>
+        <DragCard stop={stop} selected={selected}>
           <button
             className="stop-main"
             aria-pressed={selected}
@@ -104,7 +105,7 @@ function TimelineStop({ stop, selected }: { stop: Stop; selected: boolean }) {
                 .join(" · ")}
             </small>
           </button>
-        </div>
+        </DragCard>
       </div>
     </li>
   );
@@ -199,7 +200,9 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
   const index = day ? days.indexOf(day) : 0;
   const errors = plan.issues.filter((i) => i.severity === "error" || i.severity === "fatal").length;
   const inspector = selected ? (
-    <Details key={selected.item.id} stop={selected} plan={plan} />
+    <Details key={selected.item.id} stop={selected} plan={plan}>
+      <MoveControls stop={selected} plan={plan} />
+    </Details>
   ) : null;
   return (
     <div className="studio">
@@ -209,6 +212,7 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
         </button>
         <SaveStatus />
         <div className="row controls">
+          <HistoryButtons />
           <button
             className="plain"
             onClick={() => open("versions")}
@@ -223,110 +227,124 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
           </button>
         </div>
       </header>
-      <main className="workspace">
-        <aside className="rail">
-          <div className="rail-cover">
-            <Landscape />
-          </div>
-          <h1>{trip.title}</h1>
-          <p className="subtle row">
-            <Icon name="date" size={15} />
-            {days.length} 天
-            {plan.count && (
+      <Arrange plan={plan}>
+        <main className="workspace">
+          <aside className="rail">
+            <div className="rail-cover">
+              <Landscape />
+            </div>
+            <h1>{trip.title}</h1>
+            <p className="subtle row">
+              <Icon name="date" size={15} />
+              {days.length} 天
+              {plan.count && (
+                <>
+                  {" "}
+                  · <Icon name="people" size={16} />
+                  {plan.count} 人
+                </>
+              )}
+            </p>
+            <nav aria-label="行程日期">
+              {days.map((d, i) => (
+                <DayTarget key={d.id} id={d.id} active={d.id === day?.id}>
+                  <span className="day-number">{String(i + 1).padStart(2, "0")}</span>
+                  <span>
+                    <b>第 {i + 1} 天</b>
+                    <small>{shortDate(d.date)}</small>
+                  </span>
+                  <span className="day-count">{plan.dayCounts[i]} 项</span>
+                </DayTarget>
+              ))}
+            </nav>
+            <button className="review-link row" onClick={() => open("issues")}>
+              <Icon name="alert" />
+              行程检查<span>{errors ? errors + " 项待确认" : plan.issues.length + " 条提醒"}</span>
+            </button>
+          </aside>
+          <section className="schedule" aria-label="日程">
+            <div className="row between day-heading">
+              <span className="eyebrow">
+                DAY {String(index + 1).padStart(2, "0")} / {day?.date}
+              </span>
+              <span className="subtle">{items.length} 项安排</span>
+            </div>
+            <h2>{day?.title ?? "当日日程"}</h2>
+            {day?.notes && <p className="subtle">{day.notes}</p>}
+            <ol className="timeline">
+              {items.map((stop) => (
+                <TimelineStop key={stop.item.id} stop={stop} selected={selected === stop} />
+              ))}
+            </ol>
+            {!items.length && <p className="empty">这一天还没有安排。</p>}
+            <div className="row between subtotal">
+              <span className="row">
+                <Icon name="coin" />
+                当天费用
+              </span>
+              <b>{sum(plan.daily)}</b>
+            </div>
+          </section>
+          <aside className="dock">
+            {selected && !isCompact ? (
+              <section className="inspector" key={selected.item.id}>
+                <div className="row between">
+                  <h3>项目详情</h3>
+                  <button className="plain" aria-label="收起详情" onClick={closeDetails}>
+                    <Icon name="close" />
+                  </button>
+                </div>
+                {inspector}
+              </section>
+            ) : (
               <>
-                {" "}
-                · <Icon name="people" size={16} />
-                {plan.count} 人
+                <BudgetOverview plan={plan} open={() => open("budget")} />
+                <section className="pool">
+                  <div className="row between">
+                    <h3>备选行程</h3>
+                    <small>{plan.candidates.length} 项</small>
+                  </div>
+                  {!plan.candidates.length && <p className="subtle">暂时没有备选项目。</p>}
+                  {plan.candidates.map((c) => (
+                    <article key={c.id}>
+                      <div className="row">
+                        <Icon name="flag" />
+                        <strong>{c.title}</strong>
+                      </div>
+                      <p>{c.notes ?? c.group}</p>
+                      {c.recommended_duration_minutes && (
+                        <small>建议停留 {c.recommended_duration_minutes} 分钟</small>
+                      )}
+                      {day && (
+                        <button
+                          className="link"
+                          onClick={() =>
+                            dispatch({
+                              type: "schedule-candidate",
+                              candidateId: c.id,
+                              targetDayId: day.id,
+                              targetIndex: items.length
+                            })
+                          }
+                        >
+                          <Icon name="plus" size={16} />
+                          加入第 {index + 1} 天
+                        </button>
+                      )}
+                    </article>
+                  ))}
+                </section>
+                {trip.summary && (
+                  <section className="about">
+                    <h3>旅行概况</h3>
+                    <p>{trip.summary}</p>
+                  </section>
+                )}
               </>
             )}
-          </p>
-          <nav aria-label="行程日期">
-            {days.map((d, i) => (
-              <button
-                key={d.id}
-                aria-current={d.id === day?.id ? "date" : undefined}
-                onClick={() => dispatch({ type: "select-day", dayId: d.id })}
-              >
-                <span className="day-number">{String(i + 1).padStart(2, "0")}</span>
-                <span>
-                  <b>第 {i + 1} 天</b>
-                  <small>{shortDate(d.date)}</small>
-                </span>
-                <span className="day-count">{plan.dayCounts[i]} 项</span>
-              </button>
-            ))}
-          </nav>
-          <button className="review-link row" onClick={() => open("issues")}>
-            <Icon name="alert" />
-            行程检查<span>{errors ? errors + " 项待确认" : plan.issues.length + " 条提醒"}</span>
-          </button>
-        </aside>
-        <section className="schedule" aria-label="日程">
-          <div className="row between day-heading">
-            <span className="eyebrow">
-              DAY {String(index + 1).padStart(2, "0")} / {day?.date}
-            </span>
-            <span className="subtle">{items.length} 项安排</span>
-          </div>
-          <h2>{day?.title ?? "当日日程"}</h2>
-          {day?.notes && <p className="subtle">{day.notes}</p>}
-          <ol className="timeline">
-            {items.map((stop) => (
-              <TimelineStop key={stop.item.id} stop={stop} selected={selected === stop} />
-            ))}
-          </ol>
-          {!items.length && <p className="empty">这一天还没有安排。</p>}
-          <div className="row between subtotal">
-            <span className="row">
-              <Icon name="coin" />
-              当天费用
-            </span>
-            <b>{sum(plan.daily)}</b>
-          </div>
-        </section>
-        <aside className="dock">
-          {selected && !isCompact ? (
-            <section className="inspector" key={selected.item.id}>
-              <div className="row between">
-                <h3>项目详情</h3>
-                <button className="plain" aria-label="收起详情" onClick={closeDetails}>
-                  <Icon name="close" />
-                </button>
-              </div>
-              {inspector}
-            </section>
-          ) : (
-            <>
-              <BudgetOverview plan={plan} open={() => open("budget")} />
-              <section className="pool">
-                <div className="row between">
-                  <h3>备选行程</h3>
-                  <small>{plan.candidates.length} 项</small>
-                </div>
-                {!plan.candidates.length && <p className="subtle">暂时没有备选项目。</p>}
-                {plan.candidates.map((c) => (
-                  <article key={c.id}>
-                    <div className="row">
-                      <Icon name="flag" />
-                      <strong>{c.title}</strong>
-                    </div>
-                    <p>{c.notes ?? c.group}</p>
-                    {c.recommended_duration_minutes && (
-                      <small>建议停留 {c.recommended_duration_minutes} 分钟</small>
-                    )}
-                  </article>
-                ))}
-              </section>
-              {trip.summary && (
-                <section className="about">
-                  <h3>旅行概况</h3>
-                  <p>{trip.summary}</p>
-                </section>
-              )}
-            </>
-          )}
-        </aside>
-      </main>
+          </aside>
+        </main>
+      </Arrange>
       {selected && isCompact && !panel && (
         <Panel title="项目详情" onClose={closeDetails}>
           {inspector}

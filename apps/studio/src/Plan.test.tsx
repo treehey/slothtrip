@@ -7,7 +7,7 @@ describe("Plan", () => {
     render(<App />);
     fireEvent.click(await screen.findByRole("button", { name: "打开示例行程" }));
     fireEvent.click(await screen.findByText(/确认导入/));
-    const card = await screen.findByRole("button", { name: /古龙峡漂流/ });
+    const card = await screen.findByRole("button", { name: /^古龙峡漂流/ });
     expect(card).toHaveTextContent("待预约");
     expect(screen.getByText(/打车 · 40 分钟/)).toHaveTextContent("估算");
     fireEvent.click(card);
