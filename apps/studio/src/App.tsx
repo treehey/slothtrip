@@ -2,6 +2,7 @@ import { useState } from "react";
 import { StudioRuntimeProvider } from "./app/StudioRuntimeProvider.js";
 import { useStudio } from "./app/useStudio.js";
 import { M3PersistenceProbe } from "./M3PersistenceProbe.js";
+import { Plan } from "./Plan.js";
 import { Landing, Guide, ImportPanel } from "./Start.js";
 
 export function App() {
@@ -43,15 +44,7 @@ function Session() {
       {!record || home ? (
         <Landing resume={() => showHome(false)} open={choose} />
       ) : (
-        <main className="landing">
-          <button className="secondary" onClick={() => showHome(true)}>
-            回到首页
-          </button>
-          <h1>{record.domain.trip.title}</h1>
-          {record.domain.dayOrder.map((id) => (
-            <p key={id}>{record.domain.daysById[id]?.title}</p>
-          ))}
-        </main>
+        <Plan home={() => showHome(true)} startImport={() => choose("file")} />
       )}
       {panel === "ai" && <Guide close={() => open(null)} enter={() => open("file")} />}
       {panel === "file" && (

@@ -31,3 +31,8 @@ Recovered the seven commits through `e1a3970` on `rescue/studio` and fixed LF ch
 ## M4-C · 2026-12-12
 
 Based on `c00d0f7`. Added a self-contained Qingyuan cover, bilingual prompt flow and common structured-input path. Invalid or ambiguous input remains blocked. Confirmed imports use M3 snapshots. Original line and column positions survive token repairs. Targeted Vitest passed 21 tests, lint and Studio typecheck passed. Built and ran 3 browser tests including paste isolation, clipboard and the M3 refresh probe. Next add the Plan surface and address the five pending place matches in the sample through explicit user actions.
+
+
+## M4-D · 2026-12-12
+
+Built on `7a6ceca`. Plan uses shared selection, ordered selectors, real expenses, route status and issue references. User-confirmed place names resolve the sample’s five blocking matches separately from missing coordinates. Component test `pnpm exec vitest run apps/studio/src/Plan.test.tsx`, Studio typecheck and source lint passed. Chrome inspected at 1366 × 845 and 390 × 844. Next add drag targets, controls and history.

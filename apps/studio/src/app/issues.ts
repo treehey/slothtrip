@@ -27,7 +27,10 @@ const messages: Record<string, string> = {
   SMART_QUOTE: "规范引号",
   SINGLE_FENCE: "移除代码块标记"
 };
-export function issueTitle(issue: TripIssue, domain?: WorkspaceDocument) {
+export function issueTitle(
+  issue: TripIssue,
+  domain?: Pick<WorkspaceDocument, "itemsById" | "placesById">
+) {
   const name =
     (issue.itemId && domain?.itemsById[issue.itemId]?.title) ||
     (issue.placeId && domain?.placesById[issue.placeId]?.name);

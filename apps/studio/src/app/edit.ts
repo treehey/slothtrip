@@ -22,6 +22,7 @@ export function edit(
   const commandId = intent.type + ":" + crypto.randomUUID();
   function commandFor(): WorkspaceCommand | undefined {
     switch (intent.type) {
+      case "confirm-place-match":
       case "update-item-time":
       case "update-item-field":
       case "update-item-booking":

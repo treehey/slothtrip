@@ -50,6 +50,7 @@ export type StudioIntent =
   | { type: "open-example" }
   | { type: "cancel-import" }
   | { type: "flush" }
+  | { type: "confirm-place-match"; placeId: string }
   | {
       type: "update-item-field";
       itemId: string;
