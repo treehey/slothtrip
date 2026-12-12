@@ -4,16 +4,14 @@
 
 PRD v0.3.2、技术选型、系统架构、Schema 1.1.0 和 P0 开发计划 v0.4 已整理为单一入口。M0 已完成仓库与契约，M1 已完成安全导入流水线，M2 已完成纯领域工作区核心。
 
-> M3 本地持久化已通过最终验收；M4 实施方案已就绪，当前从 M4-A 契约与工程基础开始。
+> **2026-12-12，`rescue/studio` 已完成本地工作台。** 原规划分支停在 `dfa20d5`。本分支包括之前独立工作树中的 7 个提交及后续实现，功能验收点为 `3d22440`。先查 [工作树](AGENTS.md) 和 [M4 审查](docs/milestone-reviews/m4.md)。
 
 ## 使用方法
 
-1. 在本目录打开 Codex；
-2. 阅读 `README.md` 和 `docs/README.md`；
-3. 查看 [M2 审查记录](docs/milestone-reviews/m2.md)；
-4. 阅读 `codex/03-storage-m3.md` 与 M3 执行/审查记录，确认已通过的存储边界；
-5. 阅读 `planning/m4-studio-shell-execution-plan.md`，按 M4-A—M4-F 实施；完成后运行 `codex/milestone-review.md` 更新里程碑审查；
-6. 后续严格按编号推进。
+1. 在仓库根运行 `git status -sb` 和 `git log -1 --oneline`，确认本树包含工作台实现。
+2. 用 Node.js 22.12+（22.x）和 pnpm 10。首次运行 `pnpm install --frozen-lockfile`，再运行 `pnpm start` 或双击根目录的 `启动 SlothTrip.cmd`。开发热更新用 `pnpm dev`。
+3. 打开示例，编辑项目，等到已保存后刷新，核对编辑结果。清远示例有五处地点需要在导出前逐项确认。
+4. 改动后运行 `pnpm check`、`pnpm build`、`pnpm test:e2e`。按 [执行记录](codex/m4-execution.md) 接续。M5 地图仍未开始。
 
 不要一次把后续所有里程碑交给 Codex。分阶段验收能够防止架构偏移、伪完成和大范围返工。
 

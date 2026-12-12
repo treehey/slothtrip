@@ -2,9 +2,9 @@
 
 > 目标：在不越过架构与安全边界的前提下，尽可能完成 SlothTrip P0；每个里程碑都经过实现、验证、审查和独立 Git commit。
 >
-> 当前规划分支：`codex/m4-planning`
+> 当前本地实现分支为 `rescue/studio`，原规划分支为 `codex/m4-planning`
 >
-> 最后更新：2026-08-30
+> 最后更新于 2026-12-12
 
 ## 权威来源
 
@@ -23,7 +23,7 @@
 | M1 导入流水线              | 已完成         | `ba9e57d`                                    |
 | M2 工作区领域核心          | 已完成         | `8fc7d08`；96 项测试与双轴独立复核通过       |
 | M3 本地持久化              | 已完成（PASS） | `2d98d9b`；最终门禁通过                      |
-| M4 Studio Shell / 编排基础 | 方案就绪       | `planning/m4-studio-shell-execution-plan.md` |
+| M4 Studio Shell / 编排基础 | 本地通过       | [M4 审查记录](../docs/milestone-reviews/m4.md) |
 | M5 地图—日程联动           | 未开始         | 依赖 M4 PASS；按开发计划 v0.4                |
 | M6 实时 Provider Spike     | 暂不进入首轮   | 外部 Key、服务条款与域名授权就绪后单独决策   |
 | M7 P0 加固与发布           | 未开始         | 依赖 M5 PASS；远程发布动作集中到最后         |
@@ -39,7 +39,7 @@
 - [x] 新增正反例回归测试，运行 `pnpm check`、`pnpm build`、`git diff --check`。
 - [x] 更新 M2 里程碑审查和机器任务板，完成双轴独立复核。
 
-## 当前阶段：M4 已规划，待执行 M4-A
+## M4 本地工作台与恢复记录
 
 - [x] M2 本地退出标准与阶段提交完成。
 - [x] PRD v0.3 与 P0 开发计划 v0.2 落仓并更新当前文档入口。
@@ -48,7 +48,8 @@
 - [x] 完成 `planning/m4-studio-shell-execution-plan.md`，冻结 Studio Runtime、共享 UI 状态、Core 命令补齐和 M4-A—M4-F 的验证/提交边界。
 - [x] 吸收 v0.3.2 竞品修订并完成 r1 整理：区分 P0 整文件往返与 P1 安全重导入，冻结可靠性派生规则、透明 repair 和 M5 Today / Next 范围。
 - [x] 复核 ViaMate 当前站点并把“两阶段 AI 商讨/生成”从研究结论落实为 M4 首页路径、共享提示词资产和可验证的导入衔接；不引入内置 AI。
-- [ ] 执行 M4-A 契约与工程基础；不提前进入 M5 地图或 Provider SDK。
+- [x] 保留 `dfa20d5` 规划分支，将 `6771624` 到 `e1a3970` 的 7 个提交接入本地实现分支。
+- [x] M4-B 至 M4-F 的本地操作和验收见 [执行记录](../codex/m4-execution.md)。验收提交 `3d22440`。未推送或部署。
 
 ## 执行约定
 

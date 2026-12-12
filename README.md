@@ -1,12 +1,16 @@
 # SlothTrip
 
-SlothTrip Studio 是一个地图与日程双向联动的可视化行程编排 Web 应用：用户可以打开示例、导入文件或粘贴结构化行程，在地图与时间线中看清、调整并无损导出计划。
+SlothTrip Studio 是一个在浏览器里编排行程的本地应用。可以试用清远示例，或导入 TripSpec 文件，在时间线和地点清单中调整计划，再下载 JSON。
 
 产品品牌为 **SlothTrip**，**TripSpec** 是底层开放文件契约。示例、手动编排和 TripSpec 导入都可以进入工作区；外部 AI 是可选的高效输入来源，不是使用产品的前提。
 
 ## 当前状态
 
-**M3（本地持久化）已通过最终验收，M4 实施方案已就绪。** M2 的纯领域 Workspace、DTO Mapper、不变量、编辑命令、Undo/Redo、交通失效、候选关系、导出门禁和往返验证均已就绪；M3 已覆盖 Dexie/内存 Repository、事务、自动保存、刷新恢复与降级。当前权威状态见 [M3 审查记录](docs/milestone-reviews/m3.md)，下一步按 [M4 Studio Shell 执行方案](planning/m4-studio-shell-execution-plan.md) 从 M4-A 开始。
+**本地工作台已可用。** 2026-12-12 在 `rescue/studio` 完成 M4 本地验收。查看 [验收记录](docs/milestone-reviews/m4.md) 和 [执行记录](codex/m4-execution.md)。地图、在线路线和跨设备同步尚未提供。
+
+在 Windows 上双击仓库根目录的 **启动 SlothTrip.cmd**，或运行 `pnpm start`，打开 [本地工作台](http://127.0.0.1:5189/)。首次安装见下文。启动窗口需要保持打开。源码启动和便携包使用同一地址。`pnpm dev` 用于开发，端口可能不同。
+
+点击日程可编辑，拖动手柄或使用详情里的上下箭头和日期菜单可移动项目。保存状态显示「已保存到本机」后，在同一浏览器刷新可以继续。切换浏览器或地址前请导出 JSON。导入替换前的草稿可从「历史版本」找回。
 
 开工入口见 [START-HERE.md](START-HERE.md)，文档地图与权威边界见 [docs/README.md](docs/README.md)。
 
@@ -31,19 +35,23 @@ M0 已按架构建立 `apps/`、`packages/`、`tooling/`、工作区配置和 CI
 1. 使用 Node.js 22 LTS（至少 22.12）和 pnpm 10。
 2. 完整阅读 [START-HERE.md](START-HERE.md) 指定的规范源。
 3. 查看已通过的 [M2 审查记录](docs/milestone-reviews/m2.md)。
-4. 查阅 [M3 审查记录](docs/milestone-reviews/m3.md)，然后按 [M4 Studio Shell 执行方案](planning/m4-studio-shell-execution-plan.md) 实施 M4-A—M4-F。
+4. 查阅 [M4 审查记录](docs/milestone-reviews/m4.md)，先复现当前操作，再根据任务决定改动范围。
 
 ## 开发环境
 
-项目已建立 pnpm workspace、Schema、Core、Importer、官方提示词、测试 fixtures、最小 Studio 壳和 CI。需要 Node.js 22.12+（22.x）与 pnpm 10：
+项目已建立 pnpm workspace、Schema、Core、Importer、官方提示词、测试 fixtures、Studio 工作台和 CI。需要 Node.js 22.12+（22.x）与 pnpm 10：
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm check
 pnpm build
 ```
 
-常用命令还包括 `pnpm dev`、`pnpm test:unit` 和 `pnpm test:e2e`。M1 生成隔离的 `ImportPreview`；M2 在纯领域层提供编辑命令、Undo/Redo 与导出；M3 提供本地持久化。地图工作台和 UI 编排仍属于后续里程碑。
+常用命令还包括 `pnpm dev`、`pnpm test:unit` 和 `pnpm test:e2e`。M1 生成隔离的 `ImportPreview`；M2 在纯领域层提供编辑命令、Undo/Redo 与导出；M3 提供本地持久化。M4 将这些能力接入真实页面。先构建再运行浏览器测试，避免测到旧产物。
+
+### 打包本地版
+
+Windows 安装 PowerShell 7 后，在仓库根目录运行 `pnpm package:local`。生成的 `dist/SlothTrip.zip` 只含本地服务、启动脚本、使用说明和编译产物。在装有 Node.js 22 的电脑上解压后双击 `启动 SlothTrip.cmd` 即可。草稿保存在当前浏览器，压缩包不包含个人数据。
 
 ## 原型
 

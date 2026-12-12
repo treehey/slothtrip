@@ -3,9 +3,9 @@
   "plan_version": "0.4",
   "prd_version": "0.3.2",
   "schema_version": "1.1.0",
-  "status": "m4_ready",
-  "next_gate": "Complete M4-A contracts, safe-repair rules, reliability selectors and engineering foundation from planning/m4-studio-shell-execution-plan.md.",
-  "start_milestone": "M4",
+  "status": "m4_local_pass",
+  "next_gate": "Review docs/milestone-reviews/m4.md at the local Studio handoff before starting M5. No online provider or deployment has been enabled.",
+  "start_milestone": "M5",
   "milestones": [
     {
       "id": "M0",
@@ -207,6 +207,9 @@
     },
     {
       "id": "M4",
+      "status": "local_pass",
+      "verified_commit": "3d22440",
+      "review": "docs/milestone-reviews/m4.md",
       "title": "Studio Shell 与编排基础",
       "goal": "连接 M1–M3 为可操作工作区，并建立 M5 可复用的共享 UI 状态。",
       "depends_on": ["M3"],

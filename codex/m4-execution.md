@@ -51,3 +51,7 @@ Based on `1803b69`. Core checks run before download. A successful handoff update
 ## M4-F review follow-up · 2026-12-12
 
 Based on `ca019d2`. The shared selection seam now has two visible views. A local list makes the future map area useful for checking the current day’s place names, with an explicit notice that map and live routing are unavailable. No provider, tile, model or network dependency was added. Re-ran `pnpm check` (22 files, 220 tests), `pnpm build` and `pnpm test:e2e` (11 tests). The two views preserve selection and have no document overflow at 320, 360, 390, 768, 1024 and 1366 CSS pixels.
+
+## Local handoff · 2026-12-12
+
+On `rescue/studio`, application `3d22440` and launcher `0b2f610` include the original seven M4-A commits. Start from the repository root with `pnpm start` or `启动 SlothTrip.cmd`. The launcher and portable package share http://127.0.0.1:5189/ . Both depend on Node 22. The source build also uses pnpm. Verified local launch with browser auto-open suppressed, actual Chrome refresh after editing in an isolated database, matching archive contents, and all local gates (220 Vitest, 11 Chromium). See [M4 review](../docs/milestone-reviews/m4.md). No remote push, deployment, provider, or M5 implementation.
