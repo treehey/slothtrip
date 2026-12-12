@@ -1,6 +1,7 @@
 import { configureStore, createAction } from "@reduxjs/toolkit";
 import { createWorkspaceHistory } from "@slothtrip/core";
-import { runImport, type ImportRequest } from "@slothtrip/importer";
+import { planningPrompt } from "@slothtrip/prompts";
+import { runStructuredImport, IMPORT_LIMITS, type ImportRequest } from "@slothtrip/importer";
 import {
   AutosaveController,
   AutosaveLifecycleAdapter,
@@ -23,6 +24,7 @@ import { edit } from "./edit.js";
 export interface RuntimeOptions {
   storage?: StorageFactoryOptions;
   delayMs?: number;
+  copy?: (text: string) => Promise<void>;
 }
 const accepted: StudioOutcome = { status: "accepted" };
 const rejected = (code: string): StudioOutcome => ({
@@ -111,7 +113,7 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
   }
   async function preview(request: ImportRequest) {
     patch({ import: { phase: "reading" } });
-    const result = await runImport(request);
+    const result = await runStructuredImport(request);
     if (disposed) return rejected("closed");
     const { source, status, normalizedCandidate, repairs, issues } = result;
     // M1 fingerprints content. Two open tabs must not share mutable confirmation decisions.
@@ -125,7 +127,10 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
       issues,
       createdAt: new Date().toISOString(),
       expiresAt: new Date(Date.now() + DEFAULT_IMPORT_PREVIEW_TTL_MS).toISOString(),
-      originalText: new TextDecoder("utf-8", { ignoreBOM: true }).decode(request.bytes)
+      originalText:
+        request.bytes.length > IMPORT_LIMITS.fileBytes
+          ? undefined
+          : new TextDecoder("utf-8", { ignoreBOM: true }).decode(request.bytes)
     });
     if (!stored.ok) {
       patch({ import: { phase: "failed" } });
@@ -139,6 +144,19 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
     const record = current.workspace.record;
     const selection = current.selection;
     switch (intent.type) {
+      case "copy-official-prompt": {
+        const content =
+          intent.phase === "repair"
+            ? current.import.preview?.repairPrompt?.content
+            : planningPrompt(intent.phase, intent.language).content;
+        if (!content) return rejected("prompt");
+        try {
+          await (options.copy ?? ((text) => navigator.clipboard.writeText(text)))(content);
+          return accepted;
+        } catch {
+          return rejected("clipboard");
+        }
+      }
       case "flush":
         return (await autosave.flush()).ok ? accepted : rejected("save");
       case "open-example":

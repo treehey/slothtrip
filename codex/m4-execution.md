@@ -26,3 +26,8 @@
 ## M4-B · 2026-12-12
 
 Recovered the seven commits through `e1a3970` on `rescue/studio` and fixed LF checkout + the importer export format in `82c238f`. Baseline `pnpm check` passed with 201 tests. Runtime, provider, preview transaction, command bridge, lifecycle and autosave are integrated behind Studio intents. `pnpm exec vitest run apps/studio/src/app` passed 8 tests, including failed saves, restoration, snapshot ordering and memory disposal. Studio typecheck and app lint passed. Next connect landing and import UI.
+
+
+## M4-C · 2026-12-12
+
+Based on `c00d0f7`. Added a self-contained Qingyuan cover, bilingual prompt flow and common structured-input path. Invalid or ambiguous input remains blocked. Confirmed imports use M3 snapshots. Original line and column positions survive token repairs. Targeted Vitest passed 21 tests, lint and Studio typecheck passed. Built and ran 3 browser tests including paste isolation, clipboard and the M3 refresh probe. Next add the Plan surface and address the five pending place matches in the sample through explicit user actions.

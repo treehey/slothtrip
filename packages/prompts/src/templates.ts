@@ -1,7 +1,7 @@
-import { TRIPSPEC_SCHEMA_VERSION } from "@slothtrip/schema";
+import { TRIPSPEC_SCHEMA_VERSION, tripSpecSchema } from "@slothtrip/schema";
 
 export type PromptLanguage = "en" | "zh-CN";
-export type PromptKind = "first-generation" | "repair";
+export type PromptKind = "first-generation" | "repair" | "discussion";
 
 export interface PromptDefinition {
   id: string;
@@ -54,6 +54,39 @@ Requirements:
 ${sharedOutputRules}`
   }
 ];
+
+export const DISCUSSION_PROMPTS: readonly PromptDefinition[] = [
+  {
+    id: "discussion-zh-CN",
+    kind: "discussion",
+    language: "zh-CN",
+    schemaVersion: TRIPSPEC_SCHEMA_VERSION,
+    title: "一起商讨行程",
+    content:
+      "请和我一起规划旅行。先问我目的地、日期、同行者、预算、出发地和最想做的事，已知的信息无需重复问。和我讨论每天的节奏、交通衔接、费用、预约和雨天备选。用便于阅读的日程表标出估算和待核实的信息，先不要生成 JSON，等我确认方案。"
+  },
+  {
+    id: "discussion-en",
+    kind: "discussion",
+    language: "en",
+    schemaVersion: TRIPSPEC_SCHEMA_VERSION,
+    title: "Discuss the trip",
+    content:
+      "Help me plan a trip. Ask about missing details such as destination, dates, companions, departure, budget and priorities. Discuss daily pacing, transit, costs, bookings and weather alternatives. Show a readable itinerary, flag estimates and uncertainties, and wait for approval. Do not generate JSON yet."
+  }
+];
+export function planningPrompt(
+  phase: "discuss" | "generate",
+  language: PromptLanguage
+): PromptDefinition {
+  if (phase === "discuss") return DISCUSSION_PROMPTS.find((p) => p.language === language)!;
+  const base = FIRST_GENERATION_PROMPTS.find((p) => p.language === language)!;
+  const intro =
+    language === "zh-CN"
+      ? "请在同一个 AI 对话中继续，按刚才商定的行程生成文件。"
+      : "Continue in this same conversation with our agreed itinerary.";
+  return { ...base, content: [intro, base.content, JSON.stringify(tripSpecSchema)].join("\n\n") };
+}
 
 export function createRepairPrompt(issueSummary: string): PromptDefinition {
   return {

@@ -1,13 +1,12 @@
 import { expect, test } from "@playwright/test";
 
-test("shows the M3 Studio shell", async ({ page }) => {
+test("opens local Studio with three entry paths", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "SlothTrip Studio" })).toBeVisible();
-  await expect(page.getByText("TripSpec 1.1.0")).toBeVisible();
-  await expect(
-    page.getByText("Local persistence complete; M4 visual workbench next")
-  ).toBeVisible();
+  await expect(page.getByText("SlothTrip Studio")).toBeVisible();
+  await expect(page.getByText(/TripSpec 1.1.0/)).toBeVisible();
+  for (const name of [/打开示例/, /和 AI 一起规划/, /导入已有行程/])
+    await expect(page.getByRole("button", { name })).toBeVisible();
 });
 
 test("restores an M3 workspace after a browser refresh", async ({ page }) => {

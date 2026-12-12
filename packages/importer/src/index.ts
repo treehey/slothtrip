@@ -1,3 +1,4 @@
+export { runStructuredImport } from "./structured.js";
 export { runImport } from "./pipeline.js";
 export { IMPORT_LIMITS } from "./limits.js";
 export {
