@@ -10,8 +10,8 @@ PRD v0.3.2、技术选型、系统架构、Schema 1.1.0 和 P0 开发计划 v0.4
 
 1. 在仓库根运行 `git status -sb` 和 `git log -1 --oneline`，确认本树包含工作台实现。
 2. 用 Node.js 22.12+（22.x）和 pnpm 10。首次运行 `pnpm install --frozen-lockfile`，再运行 `pnpm start` 或双击根目录的 `启动 SlothTrip.cmd`。开发热更新用 `pnpm dev`。
-3. 打开示例，编辑项目，等到已保存后刷新，核对编辑结果。清远示例有五处地点需要在导出前逐项确认。
-4. 改动后运行 `pnpm check`、`pnpm build`、`pnpm test:e2e`。按 [执行记录](codex/m4-execution.md) 接续。M5 地图仍未开始。
+3. 先走一遍[攻略整理和路线编辑](README.md#从攻略开始)。可点「直接写或粘贴路线」再填入示例，确认后拖动站号、换入备选、添加一天，保存后刷新检查。清远示例继续用于验证复杂行程，导出前要逐项确认五处地点。
+4. 改动后运行 `pnpm check`、`pnpm build`、`pnpm test:e2e`。按 [执行记录](codex/m4-execution.md) 接续。日程里已有顺序图、相对方位和全程一览，M5 的离线底图、Provider 和 Today / Next 仍待实施。
 
 不要一次把后续所有里程碑交给 Codex。分阶段验收能够防止架构偏移、伪完成和大范围返工。
 
@@ -52,4 +52,6 @@ M3 已在上述纯领域层外完成：
 - Autosave、失败状态和安全内存降级；
 - 最终审查记录见 `docs/milestone-reviews/m3.md`。
 
-当前 M4 只建设 Studio Shell、Plan View、导入/导出 UI、两阶段外部 AI 复制引导、可靠性展示、编辑编排和响应式基础。该引导不调用模型或读取外部对话，已有 TripSpec 的用户可以跳过。真实地图、Provider、Today / Next 属于 M5；语义修改摘要和安全重导入属于 P1；Skill Preview 属于 M7 发布后的 M8。
+M4 本地验收覆盖 Studio Shell、日程、导入导出、两阶段外部 AI 复制引导和响应式编辑。后续的攻略入口将短文本编译成 TripSpec，复用隔离预览。行程编辑、路线图与相对方位共用 Workspace。可从 `apps/studio/src/Guidebook.tsx`、`apps/studio/src/Route.tsx` 和 `apps/studio/e2e/route.spec.ts` 追踪实际行为。
+
+外部 AI 由用户自行选择和发送，应用不调用模型或读取外部对话。真实地图、Provider、Today / Next 属于 M5。语义修改摘要和安全重导入属于 P1，Skill Preview 属于 M7 发布后的 M8。

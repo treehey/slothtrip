@@ -55,3 +55,18 @@ Based on `ca019d2`. The shared selection seam now has two visible views. A local
 ## Local handoff · 2026-12-12
 
 On `rescue/studio`, application `3d22440` and launcher `0b2f610` include the original seven M4-A commits. Start from the repository root with `pnpm start` or `启动 SlothTrip.cmd`. The launcher and portable package share http://127.0.0.1:5189/ . Both depend on Node 22. The source build also uses pnpm. Verified local launch with browser auto-open suppressed, actual Chrome refresh after editing in an isolated database, matching archive contents, and all local gates (220 Vitest, 11 Chromium). See [M4 review](../docs/milestone-reviews/m4.md). No remote push, deployment, provider, or M5 implementation.
+
+## Guidebook and route editing · 2026-12-12
+
+Local branch `rescue/studio` at `0080190` builds on `817237e` in the main `D:\GitHub\tripspec` checkout. The user wants a flexible itinerary from saved guides. Start with text or screenshot instructions, or skip AI and write an outline. A preview shows daily stops and alternatives before the existing M3 import transaction. Original guide text stays in the tab until cleared, imported or reloaded. The user controls copying and sending. No model, image upload, geocoder or provider runs in Studio.
+
+The day diagram and trip overview read the same Workspace as the timeline. A second view projects coordinates from one known reference system, leaving gaps for unlocated stops. The diagram supports ordering, day changes, must-see priority, additional places, swapping an alternative and extending the trip. An exchange is one undo step. dnd-kit owns `aria-pressed` on draggable elements, so a persistent station selection uses `aria-current="step"`.
+
+Verified the application tree committed as `0080190` with Node 22.18.0 and pnpm 10.20.0.
+
+- `pnpm check` passed formatting, lint, type checks and 240 Vitest tests in 24 files.
+- `pnpm build` and `pnpm test:e2e --reporter=dot` passed. All 16 Chromium flows used isolated test storage. Checks cover clipboard denial, screenshot prompt isolation, preview cancellation, a downloaded JSON round trip, manual coordinates, alternative replacement, day extension, undo and recovery. Layout checks cover 320, 360, 390, 768, 1024 and 1366 CSS pixels.
+- `pnpm test:e2e apps/studio/e2e/route.spec.ts -g "clicks and drags" --repeat-each=5 --workers=2 --reporter=dot` passed all five repeats after fixing the selection conflict.
+- `pnpm run package:local` produced a ten-file Windows archive. All extracted files matched the source or build by hash. Chrome on port 5189 exercised swap, save, reload, append and insert from the unpacked launcher. The project launcher then passed blank day, first place and reload. Both checks used separate browser contexts with `?studio-test=e2e-m4-review`.
+
+No remaining local gate failures. AI replies were controlled test inputs. Actual external model output and physical touch devices remain unverified. This is a focused Studio improvement. M5 still requires separate acceptance for offline cartography, providers and Today / Next. Next, exercise the guidebook flow with real user-provided material and compare the resulting stops and alternatives with the source before expanding the parser.
