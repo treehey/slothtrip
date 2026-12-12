@@ -1,6 +1,6 @@
 import { configureStore, createAction } from "@reduxjs/toolkit";
 import { createWorkspaceHistory } from "@slothtrip/core";
-import { planningPrompt } from "@slothtrip/prompts";
+import { guidebookPrompt, planningPrompt } from "@slothtrip/prompts";
 import { runStructuredImport, IMPORT_LIMITS, type ImportRequest } from "@slothtrip/importer";
 import {
   AutosaveController,
@@ -149,11 +149,14 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
     const record = current.workspace.record;
     const selection = current.selection;
     switch (intent.type) {
+      case "copy-guidebook":
       case "copy-official-prompt": {
         const content =
-          intent.phase === "repair"
-            ? current.import.preview?.repairPrompt?.content
-            : planningPrompt(intent.phase, intent.language).content;
+          intent.type === "copy-guidebook"
+            ? guidebookPrompt(intent.material, intent.preferences)
+            : intent.phase === "repair"
+              ? current.import.preview?.repairPrompt?.content
+              : planningPrompt(intent.phase, intent.language).content;
         if (!content) return rejected("prompt");
         try {
           await (options.copy ?? ((text) => navigator.clipboard.writeText(text)))(content);
@@ -290,7 +293,16 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
     const result = edit(domain, current.history, intent);
     if (!result) return rejected("edit");
     const item =
-      result.workspace.itemsById[result.selectedItemId ?? selection.selectedItemId ?? ""];
+      intent.type === "append-day"
+        ? undefined
+        : result.workspace.itemsById[result.selectedItemId ?? selection.selectedItemId ?? ""];
+    const currentDayId =
+      intent.type === "append-day"
+        ? result.workspace.dayOrder.at(-1)
+        : (item?.dayId ??
+          (selection.currentDayId && result.workspace.daysById[selection.currentDayId]
+            ? selection.currentDayId
+            : result.workspace.dayOrder.at(-1)));
     patch({
       workspace: {
         record: {
@@ -302,7 +314,7 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
       },
       selection: {
         ...selection,
-        currentDayId: item?.dayId ?? selection.currentDayId,
+        currentDayId,
         selectedItemId: item?.id,
         inspector: item ? "item" : null
       },

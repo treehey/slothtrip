@@ -20,7 +20,7 @@ export function Arrange({ plan, children }: { plan: PlanData; children: ReactNod
       onDragEnd={({ operation, canceled }) => {
         const { source, target } = operation;
         if (!source || !target || canceled) return;
-        const itemId = String(source.id);
+        const itemId = String(source.id).replace(/^node\//u, "");
         const next = String(target.id);
         if (next.startsWith("day/")) {
           const targetDayId = next.slice(4);
@@ -33,7 +33,9 @@ export function Arrange({ plan, children }: { plan: PlanData; children: ReactNod
               targetIndex: plan.dayCounts[index] ?? 0
             });
         } else {
-          const index = plan.items.findIndex((s) => "stop/" + s.item.id === next);
+          const index = plan.items.findIndex(
+            (s) => "stop/" + s.item.id === next || "route/" + s.item.id === next
+          );
           if (index >= 0 && plan.items[index]?.item.id !== itemId)
             void dispatch({ type: "reorder-item", itemId, targetIndex: index });
         }
@@ -94,7 +96,9 @@ export function DragCard({
 }
 export function MoveControls({ stop, plan }: { stop: Stop; plan: PlanData }) {
   const { dispatch } = useStudio();
-  const [confirm, ask] = useState(false);
+  const [confirm, ask] = useState<"return" | "swap" | null>(null);
+  const [replacement, choose] = useState("");
+  const [failed, fail] = useState(false);
   const index = plan.items.indexOf(stop);
   const itemId = stop.item.id;
   return (
@@ -141,28 +145,73 @@ export function MoveControls({ stop, plan }: { stop: Stop; plan: PlanData }) {
       </div>
       {confirm ? (
         <div className="callout warn">
-          退回后只保留备选信息，日程时间、预约和部分费用会移除。可在刷新前撤销。
+          {confirm === "swap" && (
+            <label>
+              换成哪个地方
+              <select value={replacement} onChange={(e) => choose(e.target.value)}>
+                <option disabled value="">
+                  选择一个备选地点
+                </option>
+                {plan.candidates.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          当前站将退回备选。时间、预约和部分费用会移除，刷新前可撤销。
           <div className="row">
             <button
               className="link"
-              onClick={() => dispatch({ type: "return-item-to-candidates", itemId })}
+              disabled={confirm === "swap" && !replacement}
+              onClick={async () => {
+                const result = await dispatch(
+                  confirm === "swap"
+                    ? {
+                        type: "schedule-candidate",
+                        candidateId: replacement,
+                        targetDayId: stop.item.dayId,
+                        targetIndex: index,
+                        replaceItemId: itemId
+                      }
+                    : { type: "return-item-to-candidates", itemId }
+                );
+                if (result.status !== "accepted") fail(true);
+              }}
             >
-              确认退回
+              {confirm === "swap" ? "确认替换" : "确认退回"}
             </button>
-            <button className="plain" onClick={() => ask(false)}>
+            <button
+              className="plain"
+              onClick={() => {
+                ask(null);
+                fail(false);
+              }}
+            >
               取消
             </button>
           </div>
+          {failed && <p role="alert">操作未完成，当前安排已保留。</p>}
         </div>
       ) : (
-        <button className="link" onClick={() => ask(true)}>
-          退回备选行程
-        </button>
+        <div className="actions">
+          {plan.candidates.length > 0 && (
+            <button className="link" onClick={() => ask("swap")}>
+              用备选替换
+            </button>
+          )}
+          <button className="link" onClick={() => ask("return")}>
+            退回备选行程
+          </button>
+        </div>
       )}
     </>
   );
 }
 const actions: Record<string, string> = {
+  "append-day": "添加一天",
+  "add-place": "添加地点",
   "reorder-item": "调整顺序",
   "move-item": "跨日移动",
   "update-item-field": "编辑项目",

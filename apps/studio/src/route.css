@@ -1,0 +1,438 @@
+.panel .material-tabs {
+  grid-column: 1;
+  grid-row: auto;
+  gap: 4px;
+}
+.material-tabs button {
+  flex: 1;
+  justify-content: center;
+  min-height: 36px;
+}
+.cover .example-link {
+  margin: 9px 0 0 4px;
+  font-size: 14px;
+  gap: 3px;
+}
+.preview-days {
+  font-size: 14px;
+  max-height: 265px;
+  overflow: auto;
+}
+.preview-days li:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.preview-days p {
+  color: #415b50;
+  margin-top: 4px;
+}
+.format-hint {
+  margin-top: -9px;
+}
+.format-hint .link {
+  font-size: 13px;
+}
+.route-heading {
+  margin: 6px 0 16px;
+}
+.route-heading h2 {
+  margin: 0;
+}
+.route-heading button {
+  flex: none;
+  color: var(--accent);
+  padding: 6px 12px;
+  gap: 5px;
+  min-height: 36px;
+  font-size: 13px;
+  border-color: #c4d8cc;
+}
+.route {
+  position: relative;
+  border: 1px solid #d3e1d5;
+  border-radius: 17px;
+  overflow: hidden;
+  background: #eef5eb;
+  margin-top: 16px;
+  isolation: isolate;
+}
+.route::before,
+.route::after {
+  position: absolute;
+  content: "";
+  inset: auto auto -158px -129px;
+  width: 333px;
+  height: 306px;
+  border-radius: 43% 57% 60% 40%;
+  background: repeating-radial-gradient(
+    ellipse at center,
+    #5080581c 0px,
+    #5080581c 1px,
+    transparent 1.7px,
+    transparent 10px
+  );
+  transform: rotate(-37deg) skew(9deg, -21deg);
+  pointer-events: none;
+  z-index: -1;
+}
+.route::after {
+  inset: -178px -118px auto auto;
+  transform: rotate(37deg) skew(24deg, -10deg);
+}
+.route-bar {
+  padding: 14px 18px 5px;
+  color: #296649;
+}
+.route-bar .row {
+  gap: 19px;
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+.route-bar button {
+  color: #627567;
+  font-size: 13px;
+  padding: 3px 0 5px;
+  border-bottom: 2px solid transparent;
+}
+.route-bar button[aria-pressed="true"] {
+  color: #124d39;
+  border-color: #20654a;
+}
+.route-sheet {
+  overflow: auto;
+  max-height: 345px;
+  scrollbar-width: thin;
+}
+.route-track {
+  position: relative;
+}
+.route-trace {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  color: #68a084;
+}
+.route-station {
+  position: absolute;
+  transform: translate(-50%, -17px);
+}
+.route-node {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  width: 100%;
+  gap: 7px;
+  border-radius: 9px;
+}
+.route-dot {
+  display: grid;
+  place-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #17624e;
+  border: 3px solid white;
+  color: white;
+  line-height: 1;
+  font-family: "Segoe UI", sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px #1e573730;
+  transition: box-shadow 150ms;
+}
+.route-node .route-dot {
+  cursor: grab;
+  touch-action: none;
+}
+.route-dot.favorite {
+  background: #ad5b13;
+}
+.route-dot.favorite::after {
+  position: absolute;
+  content: "★";
+  color: #a55a13;
+  font-size: 14px;
+  transform: translate(21px, -6px);
+  line-height: 17px;
+  width: 17px;
+  border-radius: 50%;
+  background: #fff8db;
+  text-align: center;
+}
+.route-node:is([aria-current="step"], :hover) .route-dot,
+.hovered .route-dot,
+.geo-node:is([aria-pressed="true"], :hover) {
+  box-shadow:
+    0 0 0 3px #187457,
+    0 0 0 7px #38876225;
+}
+.route-name {
+  font-size: 13px;
+  line-height: 1.46;
+  overflow-wrap: anywhere;
+  color: #274d40;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
+  padding: 1px 4px;
+  border-radius: 5px;
+}
+.route-node[aria-current="step"] .route-name,
+.hovered .route-name,
+.lifting .route-name {
+  background: #175641;
+  color: white;
+}
+.route-help {
+  font-size: 12px;
+  color: #536d5e;
+  margin: 0;
+  padding: 4px 18px 13px;
+}
+.geographic {
+  background-size: 28px 28px;
+  background-image:
+    linear-gradient(to right, #46774e10 1px, transparent 1px),
+    linear-gradient(to bottom, #46774e10 1px, transparent 1px);
+}
+.geographic .route-trace {
+  color: #347966;
+}
+.north {
+  position: absolute;
+  top: 7px;
+  right: 12px;
+  color: #567262;
+  font-size: 12px;
+}
+.geo-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.geo-node sup {
+  position: absolute;
+  top: -3px;
+  right: -12px;
+  background: #a55413;
+  color: white;
+  padding: 4px;
+  border-radius: 6px;
+  font-size: 10px;
+  line-height: 1;
+}
+.geo-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 8px 16px;
+  max-height: 100px;
+  overflow: auto;
+}
+.geo-key button {
+  font-size: 13px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  text-align: left;
+}
+.geo-key button[aria-pressed="true"] {
+  background: #17624e;
+  color: white;
+}
+.route-overview {
+  padding: 6px 18px 14px;
+  max-height: 350px;
+  overflow: auto;
+}
+.route-overview button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: baseline;
+  font-size: 14px;
+  width: 100%;
+  text-align: left;
+  padding: 13px 0;
+  border-top: 1px solid #cddfce;
+}
+.route-overview button:first-child {
+  border-top: none;
+}
+.route-overview button:hover span {
+  text-decoration: underline;
+}
+.route-overview button span {
+  font-weight: 400;
+}
+.route-overview button[aria-current] {
+  color: var(--accent);
+}
+.route-overview button svg {
+  align-self: center;
+}
+.more-guides {
+  gap: 6px;
+  font-size: 13px;
+  padding-left: 2px;
+}
+.rail nav .extend-day {
+  justify-content: center;
+  gap: 6px;
+  padding: 9px;
+  background: transparent;
+  border: 1px dashed #bacfc0;
+  color: var(--accent);
+  font-size: 13px;
+}
+.rail nav button > span:nth-child(2) {
+  min-width: 0;
+}
+.rail nav .day-number,
+.rail nav .day-count {
+  flex: none;
+}
+.day-theme {
+  display: block;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 4px;
+  font-weight: 500;
+}
+.must-toggle {
+  font-size: 13px;
+  line-height: 1;
+  min-height: 30px;
+}
+.must-toggle[aria-pressed="true"],
+.tag.must {
+  color: #924801;
+  background: #fff1d5;
+  padding: 4px 7px;
+}
+.must-toggle[aria-pressed="true"] svg {
+  fill: #e9a539;
+}
+.details .geo-edit {
+  max-height: none;
+}
+.geo-edit .stack {
+  gap: 10px;
+  padding: 12px 2px;
+}
+.outline-plan .subtotal {
+  display: none;
+}
+.outline-plan .clock {
+  color: #63796e;
+  font-size: 14px;
+}
+.pool .row {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1020px) {
+  .rail nav {
+    max-height: 55vh;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+}
+@media (max-width: 760px) {
+  .day-theme,
+  .rail nav .extend-day span {
+    display: none;
+  }
+  .rail nav .extend-day {
+    flex: none;
+    min-width: 44px;
+    position: sticky;
+    right: 1px;
+    background: white;
+  }
+  .rail nav {
+    scroll-padding-right: 55px;
+  }
+  .cover .landscape {
+    height: 47%;
+  }
+  .rail .review-link {
+    display: inline-flex;
+    width: auto;
+    gap: 6px;
+    border: 0;
+    margin: 4px 0;
+    padding: 8px 0;
+  }
+  .more-guides {
+    display: inline-flex;
+    float: right;
+    margin-top: 6px;
+  }
+  .route-heading {
+    flex-wrap: wrap;
+    margin: 6px 0 10px;
+  }
+  .route-heading button {
+    min-height: 33px;
+    padding: 5px 8px;
+  }
+  .route-bar {
+    padding: 9px 13px 6px;
+  }
+  .route-bar .row {
+    gap: 13px;
+  }
+  .route-name {
+    font-size: 12px;
+  }
+  .route-help {
+    font-size: 11px;
+    padding: 4px 13px 10px;
+  }
+  .route {
+    margin-top: 12px;
+  }
+  .cover .example-link {
+    margin: 6px 0 0 2px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 380px) {
+  .controls {
+    gap: 3px;
+  }
+  .toolbar .controls .plain {
+    min-width: 31px;
+    padding: 4px;
+  }
+  .toolbar .controls .primary,
+  .toolbar .controls .secondary {
+    padding: 5px 8px;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .toolbar .controls .secondary svg {
+    display: none;
+  }
+  .outline-plan .clock {
+    font-size: 12px;
+  }
+  .route-bar > svg {
+    display: none;
+  }
+  .route-bar .row {
+    gap: 10px;
+  }
+  .cover-copy {
+    padding: 26px 19px 151px;
+  }
+  .cover h1 {
+    font-size: clamp(26px, 8.65vw, 33px);
+  }
+  .cover p {
+    font-size: 13px;
+  }
+}

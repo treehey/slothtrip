@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Coordinates } from "./PlaceEditor.js";
 import type { Booking, Expense, Money, TimeSpec } from "@slothtrip/schema";
 import type { StudioIntent } from "./app/contracts.js";
 import { useStudio } from "./app/useStudio.js";
@@ -327,6 +328,22 @@ export function Details({
           {place.name} · {stop.placeLabel}
         </div>
       )}
+      <button
+        className="link must-toggle"
+        aria-pressed={item.priority === "must"}
+        onClick={() =>
+          save({
+            type: "update-item-field",
+            field: "priority",
+            itemId: item.id,
+            value: item.priority === "must" ? "want" : "must"
+          })
+        }
+      >
+        <Icon name="star" size={18} />
+        {item.priority === "must" ? "已标为必去" : "标为必去"}
+      </button>
+      {children}
       <TimeFields
         time={item.time}
         change={(value) => void save({ type: "update-item-time", itemId: item.id, value })}
@@ -392,7 +409,6 @@ export function Details({
             .join(" · ")}
         </small>
       )}
-      {children}
       <label>
         备注
         <textarea
@@ -413,6 +429,7 @@ export function Details({
           }
         />
       </label>
+      {place && <Coordinates key={JSON.stringify(place.geo)} place={place} />}
       {failure && <p role="alert">修改未应用，请检查输入。</p>}
       {costs.map((cost) => (
         <Cost key={cost.id} cost={cost} />
@@ -523,16 +540,22 @@ export function BudgetOverview({ plan, open }: { plan: PlanData; open: () => voi
           编辑预算 <Icon name="edit" size={15} />
         </button>
       </div>
-      <p>
-        <strong>{value === undefined ? "—" : money(value, currency)}</strong>
-        {goal ? " / " + money(goal.amount, currency) : ""} · {perNames[per]}
-      </p>
-      {goal && value !== undefined && goal.amount > 0 && (
-        <progress aria-label="预算使用比例" max={goal.amount} value={value} />
+      {goal || Object.keys(plan.total.byCurrency).length > 0 ? (
+        <>
+          <p>
+            <strong>{value === undefined ? "—" : money(value, currency)}</strong>
+            {goal ? " / " + money(goal.amount, currency) : ""} · {perNames[per]}
+          </p>
+          {goal && value !== undefined && goal.amount > 0 && (
+            <progress aria-label="预算使用比例" max={goal.amount} value={value} />
+          )}
+          <small>
+            全程合计 {sum(plan.total)} · {plan.missing} 项未填
+          </small>
+        </>
+      ) : (
+        <p>还没设置预算，可以等路线定了再补。</p>
       )}
-      <small>
-        全程合计 {sum(plan.total)} · {plan.missing} 项未填
-      </small>
     </section>
   );
 }

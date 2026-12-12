@@ -12,7 +12,10 @@ test("arranges with the pointer, day targets and keyboard alternatives", async (
   await expect(first).toContainText("抵达清远站");
   const grip = page.getByLabel("拖动 抵达清远站");
   const from = (await grip.boundingBox())!;
-  const to = (await page.getByText("古龙峡漂流", { exact: true }).boundingBox())!;
+  const to = (await page
+    .getByLabel("当天安排")
+    .getByText("古龙峡漂流", { exact: true })
+    .boundingBox())!;
   await page.mouse.move(from.x + 10, from.y + 10);
   await page.mouse.down();
   await page.mouse.move(to.x + 10, to.y + 10, { steps: 22 });
@@ -50,7 +53,7 @@ test("drags from the keyboard and drops on another day by pointer", async ({ pag
 });
 test("shares date and item between the timeline and the local place list", async ({ page }) => {
   await openPlan(page);
-  await page.getByText("古龙峡漂流", { exact: true }).click();
+  await page.getByLabel("当天安排").getByText("古龙峡漂流", { exact: true }).click();
   const places = page.getByRole("button", { name: "地点", exact: true });
   const timeline = page.getByRole("button", { name: "日程", exact: true });
   await places.click();
@@ -87,7 +90,7 @@ test("edits, schedules, undoes, saves and restores", async ({ page }) => {
   await page.getByText("编辑预算").click();
   await page.getByLabel(/目标预算/).fill("1800");
   await page.getByText("更新预算").click();
-  await page.getByText("古龙峡漂流", { exact: true }).click();
+  await page.getByLabel("当天安排").getByText("古龙峡漂流", { exact: true }).click();
   await page.getByLabel("预约状态").selectOption("booked");
   await page.getByLabel("撤销", { exact: true }).click();
   await expect(page.getByLabel("预约状态")).toHaveValue("to_book");
@@ -96,7 +99,9 @@ test("edits, schedules, undoes, saves and restores", async ({ page }) => {
   await page.getByLabel("项目名称").fill("古龙峡漂流与徒步");
   await expect(page.getByText("已保存到本机")).toBeVisible();
   await page.reload();
-  await expect(page.getByText("古龙峡漂流与徒步", { exact: true })).toBeVisible();
+  await expect(
+    page.getByLabel("当天安排").getByText("古龙峡漂流与徒步", { exact: true })
+  ).toBeVisible();
   await expect(page.getByText(/1,800/)).toBeVisible();
   await expect(page.getByLabel("撤销", { exact: true })).toBeDisabled();
   await page.getByText("第 2 天", { exact: true }).click();
@@ -107,13 +112,13 @@ test("opens a mobile inspector and persists long Chinese text without horizontal
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openPlan(page);
-  await page.getByText("古龙峡漂流", { exact: true }).click();
+  await page.getByLabel("当天安排").getByText("古龙峡漂流", { exact: true }).click();
   const title = "上午在古龙峡漂流，记得带上换洗衣物并提前联系同行的朋友".repeat(3);
   await page.getByLabel("项目名称").fill(title);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("已保存到本机")).toBeVisible();
   await page.reload();
-  await expect(page.getByText(title, { exact: true })).toBeVisible();
+  await expect(page.getByLabel("当天安排").getByText(title, { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

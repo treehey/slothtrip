@@ -2,6 +2,7 @@ import { useState } from "react";
 import { planningPrompt, type PromptLanguage } from "@slothtrip/prompts";
 import { TRIPSPEC_SCHEMA_VERSION } from "@slothtrip/schema";
 import { IMPORT_LIMITS } from "@slothtrip/importer";
+import { selectOrderedDays, selectOrderedItemsForDay } from "@slothtrip/core";
 import { useStudio } from "./app/useStudio.js";
 import { issueTitle, repairTitle } from "./app/issues.js";
 import { Brand, Icon } from "./ui/Icon.js";
@@ -14,7 +15,7 @@ export function Landing({
   open
 }: {
   resume: () => void;
-  open: (which: "ai" | "file" | "example") => void;
+  open: (which: "ai" | "file" | "example" | "guidebook") => void;
 }) {
   const { state } = useStudio();
   const trip = state.workspace.record?.domain.trip;
@@ -38,20 +39,27 @@ export function Landing({
           <Landscape />
           <div className="cover-copy">
             <span className="eyebrow">
-              <Icon name="pin" size={16} /> 广东 · 清远 / 示例行程
+              <Icon name="pin" size={16} /> 我的旅行手账
             </span>
-            <h1>清远山水三日游</h1>
+            <h1>把攻略变成路线</h1>
             <p>
-              在古龙峡漂流，沿飞来湖散步，
+              把收藏的攻略交给常用的 AI，
               <br />
-              再去夜市吃一顿地道的清远菜。
+              再把想去的地方，排进每一天。
             </p>
-            <button className="primary" onClick={() => open("example")}>
-              打开示例行程 <Icon name="arrow" />
+            <button className="primary" onClick={() => open("guidebook")}>
+              整理我的攻略 <Icon name="arrow" />
+            </button>
+            <button
+              className="link example-link"
+              onClick={() => open("example")}
+              title="清远山水三日游"
+            >
+              打开示例行程 <Icon name="right" size={15} />
             </button>
           </div>
         </section>
-        <h2>规划自己的旅行</h2>
+        <h2>其他开始方式</h2>
         <div className="start-grid">
           <button className="entry" onClick={() => open("ai")}>
             <span className="tile gold">
@@ -175,7 +183,15 @@ export function Guide({ close, enter }: { close: () => void; enter: () => void }
   );
 }
 
-export function ImportPanel({ close, done }: { close: () => void; done: () => void }) {
+export function ImportPanel({
+  close,
+  done,
+  outline = false
+}: {
+  close: () => void;
+  done: () => void;
+  outline?: boolean;
+}) {
   const { state, dispatch } = useStudio();
   const [text, setText] = useState("");
   const [error, fail] = useState("");
@@ -185,6 +201,7 @@ export function ImportPanel({ close, done }: { close: () => void; done: () => vo
   const open = p?.issues.filter((i) => i.status === "open") ?? [];
   const blocked = p?.status === "blocked";
   const copy = p?.repairPrompt;
+  const draft = outline ? p?.normalizedCandidate : undefined;
   async function send(intent: StudioIntent) {
     fail("");
     const outcome = await dispatch(intent);
@@ -272,10 +289,45 @@ export function ImportPanel({ close, done }: { close: () => void; done: () => vo
                 : `${p.summary.dayCount} 天 · ${p.summary.itemCount} 项安排 · ${p.summary.placeCount} 个地点`}
             </p>
             <small>
-              {p.source.fileName} /
-              {blocked ? "需修正" : p.status === "conformant" ? "检查通过" : "请核对以下内容"}
+              {draft ? (
+                draft.trip.start_date +
+                " 起 · " +
+                draft.trip.default_currency +
+                " · 可在日程里补充时间"
+              ) : (
+                <>
+                  {p.source.fileName} /
+                  {blocked ? "需修正" : p.status === "conformant" ? "检查通过" : "请核对以下内容"}
+                </>
+              )}
             </small>
           </div>
+          {draft && (
+            <ul className="preview-days">
+              {selectOrderedDays(draft).map((day, i) => (
+                <li key={day.id}>
+                  <b>
+                    第 {i + 1} 天 {day.title}
+                  </b>
+                  <p>
+                    {selectOrderedItemsForDay(draft, day.id)
+                      .map((item) => (item.priority === "must" ? "★ " : "") + item.title)
+                      .join(" → ") || "留白"}
+                  </p>
+                </li>
+              ))}
+              {Object.keys(draft.candidatesById).length > 0 && (
+                <li>
+                  <b>备选</b>
+                  <p>
+                    {Object.values(draft.candidatesById)
+                      .map((item) => item.title)
+                      .join("、")}
+                  </p>
+                </li>
+              )}
+            </ul>
+          )}
           {p.repairs.length > 0 && (
             <details open>
               <summary>{p.repairs.length} 项修复建议</summary>
@@ -290,10 +342,16 @@ export function ImportPanel({ close, done }: { close: () => void; done: () => vo
             </details>
           )}
           {!!open.length && (
-            <details open={blocked || open.length < 6}>
+            <details open={blocked || (!outline && open.length < 6)}>
               <summary>
-                {p.summary.fatalCount + p.summary.errorCount} 项需修正或确认，
-                {p.summary.warningCount} 条提醒
+                {outline && !blocked && !p.summary.errorCount ? (
+                  <>有 {p.summary.warningCount} 条提醒，不影响排路线</>
+                ) : (
+                  <>
+                    {p.summary.fatalCount + p.summary.errorCount} 项需修正或确认，
+                    {p.summary.warningCount} 条提醒
+                  </>
+                )}
               </summary>
               <ul>
                 {open.map((i) => (
@@ -335,9 +393,11 @@ export function ImportPanel({ close, done }: { close: () => void; done: () => vo
               disabled={busy}
               onClick={() => send({ type: "cancel-import" })}
             >
-              重新选择
+              {outline ? "返回修改" : "重新选择"}
             </button>
-            {copy && <CopyButton phase="repair" language="zh-CN" content={copy.content} />}
+            {copy && (!outline || blocked) && (
+              <CopyButton phase="repair" language="zh-CN" content={copy.content} />
+            )}
           </div>
         </>
       )}

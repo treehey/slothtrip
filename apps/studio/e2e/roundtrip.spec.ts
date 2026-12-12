@@ -42,7 +42,7 @@ test("validates the edited trip, downloads real JSON, reimports and restores a s
     sources: [{ title: "同行者建议" }]
   });
   expect(result.candidate_items[0].state).toBe("scheduled");
-  await page.getByText("黄腾峡 · 下午场", { exact: true }).click();
+  await page.getByLabel("当天安排").getByText("黄腾峡 · 下午场", { exact: true }).click();
   await page.getByLabel("项目名称").fill("先留在历史里");
   await page.getByRole("button", { name: "导入", exact: true }).click();
   await page
@@ -53,9 +53,13 @@ test("validates the edited trip, downloads real JSON, reimports and restores a s
   await expect(page.getByText("已保存到本机")).toBeVisible();
   await page.reload();
   await page.getByText("第 3 天", { exact: true }).click();
-  await expect(page.getByText("黄腾峡 · 下午场", { exact: true })).toBeVisible();
+  await expect(
+    page.getByLabel("当天安排").getByText("黄腾峡 · 下午场", { exact: true })
+  ).toBeVisible();
   await page.getByLabel("历史版本").click();
   await page.getByRole("button", { name: "恢复", exact: true }).click();
   await page.getByText("第 3 天", { exact: true }).click();
-  await expect(page.getByText("先留在历史里", { exact: true })).toBeVisible();
+  await expect(
+    page.getByLabel("当天安排").getByText("先留在历史里", { exact: true })
+  ).toBeVisible();
 });

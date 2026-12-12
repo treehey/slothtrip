@@ -18,7 +18,8 @@ describe("Plan", () => {
     expect(screen.getByText("已预约 · 已确认", { exact: false })).toBeInTheDocument();
     expect(screen.getAllByLabelText("付款状态").length).toBeGreaterThan(0);
     fireEvent.click(within(screen.getByRole("navigation")).getByText("第 2 天"));
-    expect(screen.getByText("早餐与自由安排")).toBeVisible();
+    expect(within(screen.getByLabelText("当天安排")).getByText("早餐与自由安排")).toBeVisible();
+    expect(within(screen.getByLabelText("路线图")).getByText("早餐与自由安排")).toBeVisible();
     expect(screen.queryByLabelText("项目名称")).toBeNull();
     fireEvent.click(screen.getByText("编辑预算"));
     fireEvent.change(screen.getByLabelText(/目标预算/), { target: { value: "1600" } });

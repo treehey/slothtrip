@@ -180,6 +180,12 @@ export const selectPlan = createSelector(
       trip: domain.trip,
       days,
       day,
+      overview: days.map((d) => ({
+        id: d.id,
+        titles: selectOrderedItemsForDay(domain, d.id).map(
+          (s) => (s.priority === "must" ? "★ " : "") + s.title
+        )
+      })),
       items,
       issues,
       candidates,

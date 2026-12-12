@@ -5,7 +5,7 @@ import type {
   WorkspaceHistory
 } from "@slothtrip/core";
 import type { ImportPreview, ImportRequest } from "@slothtrip/importer";
-import type { Booking, Money, Source, TimeSpec } from "@slothtrip/schema";
+import type { Booking, Geo, Money, Source, TimeSpec } from "@slothtrip/schema";
 import type { AutosaveStatus, SnapshotRecord, WorkspaceRecord } from "@slothtrip/storage";
 
 /** Shared Map/Plan UI state; it never owns a second Workspace representation. */
@@ -48,9 +48,12 @@ export interface StudioState {
 
 export type StudioIntent =
   | { type: "open-example" }
+  | { type: "append-day" }
   | { type: "cancel-import" }
   | { type: "flush" }
-  | { type: "confirm-place-match"; placeId: string }
+  | { type: "confirm-place-match"; placeId: string; geo?: Geo }
+  | { type: "copy-guidebook"; material: string; preferences: string }
+  | { type: "add-place"; name: string; notes?: string; target?: { dayId: string; index: number } }
   | {
       type: "update-item-field";
       itemId: string;
@@ -72,7 +75,13 @@ export type StudioIntent =
   | { type: "update-item-booking"; itemId: string; value?: Booking }
   | { type: "reorder-item"; itemId: string; targetIndex: number }
   | { type: "move-item"; itemId: string; targetDayId: string; targetIndex: number }
-  | { type: "schedule-candidate"; candidateId: string; targetDayId: string; targetIndex: number }
+  | {
+      type: "schedule-candidate";
+      candidateId: string;
+      targetDayId: string;
+      targetIndex: number;
+      replaceItemId?: string;
+    }
   | { type: "return-item-to-candidates"; itemId: string }
   | { type: "update-expense"; expenseId: string; changes: ExpenseChanges }
   | { type: "update-item-sources"; itemId: string; value: Source[] }

@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from "react";
+import { IMPORT_LIMITS } from "@slothtrip/importer";
 import { useStudio } from "./app/useStudio.js";
 import {
   money,
@@ -17,6 +18,9 @@ import { Panel } from "./ui/Panel.js";
 import { Landscape } from "./ui/Landscape.js";
 import { Arrange, DayTarget, DragCard, HistoryButtons, MoveControls } from "./Arrange.js";
 import "./plan.css";
+import { Route } from "./Route.js";
+import { AddPlace } from "./PlaceEditor.js";
+import "./route.css";
 
 function subscribeSize(listener: () => void) {
   window.addEventListener("resize", listener);
@@ -51,7 +55,15 @@ function SaveStatus() {
     </div>
   );
 }
-function TimelineStop({ stop, selected }: { stop: Stop; selected: boolean }) {
+function TimelineStop({
+  stop,
+  selected,
+  position
+}: {
+  stop: Stop;
+  selected: boolean;
+  position: number;
+}) {
   const { dispatch } = useStudio();
   const { item, transport, booking } = stop;
   const price = stop.costs.find((cost) => cost.id !== transport?.expenseId);
@@ -73,7 +85,7 @@ function TimelineStop({ stop, selected }: { stop: Stop; selected: boolean }) {
       )}
       <div className="event">
         <div className="clock">
-          {stop.time}
+          {item.time.precision === "unscheduled" ? "第 " + position + " 站" : stop.time}
           <small>{stop.end ?? (stop.duration ? stop.duration + " 分钟" : "")}</small>
         </div>
         <span className={`symbol ${stop.icon}`}>
@@ -87,11 +99,12 @@ function TimelineStop({ stop, selected }: { stop: Stop; selected: boolean }) {
           >
             <span className="stop-title">
               <strong>{item.title}</strong>
+              {item.priority === "must" && <span className="tag must">★ 必去</span>}
               {booking && <span className={"tag " + item.booking?.status}>{booking}</span>}
             </span>
             <small>
               {[
-                stop.type,
+                item.type === "other" && stop.place ? item.notes || "地点" : stop.type,
                 price
                   ? money(price.money.amount, price.money.currency) +
                     " / " +
@@ -114,7 +127,9 @@ function Places({ plan }: { plan: PlanData }) {
   const { state, dispatch } = useStudio();
   return (
     <section className="places" aria-label="当天地点">
-      <p className="subtle">按日程顺序核对地点。地图和实时路线暂未接入。</p>
+      <p className="subtle">
+        点选地点可以补充坐标。当天有两处不同地点使用同一坐标系时，可在日程中查看相对方位。
+      </p>
       {plan.items.map(({ item, place, placeLabel, time }, index) => {
         const pending =
           place && plan.issues.some((i) => i.placeId === place.id && i.severity === "error");
@@ -260,13 +275,22 @@ function Versions({ close }: { close: () => void }) {
     </>
   );
 }
-export function Plan({ home, startImport }: { home: () => void; startImport: () => void }) {
+export function Plan({
+  home,
+  startImport,
+  startGuidebook
+}: {
+  home: () => void;
+  startImport: () => void;
+  startGuidebook: () => void;
+}) {
   const { state, dispatch } = useStudio();
   const plan = selectPlan(state);
   const { day, days, items, trip } = plan;
-  const [panel, open] = useState<"budget" | "issues" | "versions" | "export" | null>(null);
+  const [panel, open] = useState<"budget" | "issues" | "versions" | "export" | "add" | null>(null);
   const selected = items.find((s) => s.item.id === state.selection.selectedItemId);
   const isCompact = useSyncExternalStore(subscribeSize, compact);
+  const [extendFailed, showExtendError] = useState(false);
   const dismiss = () => open(null);
   const closeDetails = () => void dispatch({ type: "select-item" });
   const index = day ? days.indexOf(day) : 0;
@@ -277,7 +301,12 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
     </Details>
   ) : null;
   return (
-    <div className="studio">
+    <div
+      className={
+        "studio" +
+        (!Object.keys(plan.total.byCurrency).length && !trip.budget_target ? " outline-plan" : "")
+      }
+    >
       <header className="toolbar">
         <button className="back-home" aria-label="回到首页" onClick={home}>
           <Brand />
@@ -344,14 +373,39 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
                   <span>
                     <b>第 {i + 1} 天</b>
                     <small>{shortDate(d.date)}</small>
+                    {d.title && (
+                      <span className="day-theme" title={d.title}>
+                        {d.title}
+                      </span>
+                    )}
                   </span>
                   <span className="day-count">{plan.dayCounts[i]} 项</span>
                 </DayTarget>
               ))}
+              {days.length < IMPORT_LIMITS.days && (
+                <button
+                  className="extend-day"
+                  aria-label="加一天"
+                  title="加一天"
+                  onClick={async () =>
+                    showExtendError((await dispatch({ type: "append-day" })).status !== "accepted")
+                  }
+                >
+                  <Icon name="plus" size={16} />
+                  <span>加一天</span>
+                </button>
+              )}
             </nav>
+            {extendFailed && (
+              <p role="alert">无法添加一天，请检查行程结束日期与最后一天是否一致。</p>
+            )}
             <button className="review-link row" onClick={() => open("issues")}>
               <Icon name="alert" />
               行程检查<span>{errors ? errors + " 项待确认" : plan.issues.length + " 条提醒"}</span>
+            </button>
+            <button className="link more-guides" onClick={startGuidebook}>
+              <Icon name="ai" size={16} />
+              整理新攻略
             </button>
           </aside>
           <section className="schedule" aria-label="日程">
@@ -361,18 +415,36 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
               </span>
               <span className="subtle">{items.length} 项安排</span>
             </div>
-            <h2>{day?.title ?? "当日日程"}</h2>
+            <div className="row between route-heading">
+              <h2>{day?.title ?? "当日路线"}</h2>
+              {day && (
+                <button className="secondary" onClick={() => open("add")}>
+                  <Icon name="plus" size={16} />
+                  添加地点
+                </button>
+              )}
+            </div>
             {day?.notes && <p className="subtle">{day.notes}</p>}
             {state.selection.mode === "map" ? (
               <Places plan={plan} />
             ) : (
-              <ol className="timeline">
-                {items.map((stop) => (
-                  <TimelineStop key={stop.item.id} stop={stop} selected={selected === stop} />
-                ))}
-              </ol>
+              <>
+                <Route key={day?.id} plan={plan} />
+                <ol className="timeline" aria-label="当天安排">
+                  {items.map((stop, i) => (
+                    <TimelineStop
+                      key={stop.item.id}
+                      position={i + 1}
+                      stop={stop}
+                      selected={selected === stop}
+                    />
+                  ))}
+                </ol>
+              </>
             )}
-            {!items.length && <p className="empty">这一天还没有安排。</p>}
+            {!items.length && state.selection.mode === "map" && (
+              <p className="empty">这一天还没有安排。</p>
+            )}
             <div className="row between subtotal">
               <span className="row">
                 <Icon name="coin" />
@@ -394,7 +466,6 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
               </section>
             ) : (
               <>
-                <BudgetOverview plan={plan} open={() => open("budget")} />
                 <section className="pool">
                   <div className="row between">
                     <h3>备选行程</h3>
@@ -405,7 +476,10 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
                     <article key={c.id}>
                       <div className="row">
                         <Icon name="flag" />
-                        <strong>{c.title}</strong>
+                        <strong>
+                          {c.priority === "must" ? "★ " : ""}
+                          {c.title}
+                        </strong>
                       </div>
                       <p>{c.notes ?? c.group}</p>
                       {c.recommended_duration_minutes && (
@@ -430,6 +504,7 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
                     </article>
                   ))}
                 </section>
+                <BudgetOverview plan={plan} open={() => open("budget")} />
                 {trip.summary && (
                   <section className="about">
                     <h3>旅行概况</h3>
@@ -441,6 +516,7 @@ export function Plan({ home, startImport }: { home: () => void; startImport: () 
           </aside>
         </main>
       </Arrange>
+      {panel === "add" && <AddPlace plan={plan} close={dismiss} />}
       {selected && isCompact && !panel && (
         <Panel title="项目详情" onClose={closeDetails}>
           {inspector}

@@ -21,6 +21,111 @@ function workspaceFromDocument(input: ReturnType<typeof document>) {
 }
 
 describe("workspace commands and history", () => {
+  it("extends the calendar by one UTC day with undo and rejects a conflicting identity", () => {
+    const doc = document();
+    doc.trip.start_date = doc.days[0]!.date = "2028-02-27";
+    doc.trip.end_date = doc.days[1]!.date = "2028-02-28";
+    const before = workspaceFromDocument(doc);
+    const command = { type: "append-day", commandId: "extend", newDayId: "next_day" } as const;
+    expect(executeWorkspaceCommand(before, { ...command, newDayId: "day_1" }).applied).toBe(false);
+    const result = executeWorkspaceCommand(before, command);
+    expect(result.next.trip.end_date).toBe("2028-02-29");
+    expect(result.next.daysById["next_day"]?.date).toBe("2028-02-29");
+    expect(result.next.itemOrderByDayId["next_day"]).toEqual([]);
+    expect(validateWorkspaceInvariants(result.next)).toEqual([]);
+    expect(
+      undoWorkspace(result.next, recordCommand(createWorkspaceHistory(), result)).workspace
+    ).toEqual(before);
+  });
+  it("exchanges a specific stop and a candidate atomically and preserves the user's reasons", () => {
+    const before = workspaceFromDocument(document());
+    const command = {
+      type: "schedule-candidate",
+      commandId: "swap",
+      candidateId: "candidate_1",
+      dayId: "day_1",
+      index: 0,
+      newItemId: "item_swap",
+      replace: { itemId: "item_1", newCandidateId: "candidate_return" }
+    } as const;
+    expect(executeWorkspaceCommand(before, { ...command, index: 1 }).applied).toBe(false);
+    expect(
+      executeWorkspaceCommand(before, {
+        ...command,
+        replace: { itemId: "item_1", newCandidateId: "item_swap" }
+      }).applied
+    ).toBe(false);
+    const result = executeWorkspaceCommand(before, command);
+    expect(result.applied).toBe(true);
+    expect(result.next.itemOrderByDayId["day_1"]?.[0]).toBe("item_swap");
+    expect(result.next.candidatesById["candidate_return"]?.title).toBe(
+      before.itemsById["item_1"]?.title
+    );
+    expect(
+      undoWorkspace(result.next, recordCommand(createWorkspaceHistory(), result)).workspace
+    ).toEqual(before);
+    const changed = executeWorkspaceCommand(result.next, {
+      type: "update-item-field",
+      field: "notes",
+      value: "保留想去的原因",
+      itemId: "item_swap",
+      commandId: "note"
+    });
+    const back = executeWorkspaceCommand(changed.next, {
+      ...command,
+      candidateId: "candidate_return",
+      newItemId: "item_swap_again",
+      replace: { itemId: "item_swap", newCandidateId: "candidate_unused" }
+    });
+    expect(back.applied).toBe(true);
+    expect(back.next.candidatesById["candidate_1"]).toMatchObject({
+      state: "available",
+      notes: "保留想去的原因"
+    });
+    expect(validateWorkspaceInvariants(back.next)).toEqual([]);
+  });
+  it("adds a new place to the day or pool in one undoable edit and rejects invalid inputs", () => {
+    const before = workspaceFromDocument(document());
+    const command = {
+      type: "add-place",
+      commandId: "add",
+      newPlaceId: "place_cafe_new",
+      newId: "item_cafe_new",
+      name: " 山谷咖啡馆 ",
+      notes: "看看日落"
+    } as const;
+    const target = { dayId: "day_1", index: 1 };
+    const edit = executeWorkspaceCommand(before, { ...command, target });
+    expect(edit.applied).toBe(true);
+    expect(edit.next.itemOrderByDayId["day_1"]?.[1]).toBe(command.newId);
+    expect(edit.next.itemsById[command.newId]).toMatchObject({
+      title: "山谷咖啡馆",
+      notes: "看看日落",
+      place_id: command.newPlaceId,
+      time: { precision: "unscheduled" }
+    });
+    expect(edit.next.placesById[command.newPlaceId]?.geo).toBeUndefined();
+    expect(validateWorkspaceInvariants(edit.next)).toEqual([]);
+    expect(
+      undoWorkspace(edit.next, recordCommand(createWorkspaceHistory(), edit)).workspace
+    ).toEqual(before);
+    const pool = executeWorkspaceCommand(before, { ...command, newId: "candidate_cafe_new" });
+    expect(pool.next.candidatesById["candidate_cafe_new"]).toMatchObject({
+      state: "available",
+      place_id: command.newPlaceId
+    });
+    expect(validateWorkspaceInvariants(pool.next)).toEqual([]);
+    for (const invalid of [
+      { name: " " },
+      { newId: "item_1" },
+      { newId: command.newPlaceId },
+      { target: { ...target, index: 20 } },
+      { target: { ...target, dayId: "missing" } }
+    ]) {
+      expect(executeWorkspaceCommand(before, { ...command, ...invalid }).applied).toBe(false);
+    }
+  });
+
   it("applies M4 typed edits through patches, undo/redo, and export", () => {
     let workspace = workspaceFromDocument(document());
     const initial = structuredClone(workspace);

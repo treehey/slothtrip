@@ -50,6 +50,16 @@ export interface ExpenseChanges {
 }
 
 export type WorkspaceCommand =
+  | { type: "append-day"; commandId: string; newDayId: string }
+  | {
+      type: "add-place";
+      commandId: string;
+      name: string;
+      notes?: string;
+      newPlaceId: string;
+      newId: string;
+      target?: { dayId: string; index: number };
+    }
   | { type: "reorder-item"; commandId: string; dayId: string; itemId: string; toIndex: number }
   | {
       type: "move-item-to-day";
@@ -72,6 +82,7 @@ export type WorkspaceCommand =
       dayId: string;
       index: number;
       newItemId: string;
+      replace?: { itemId: string; newCandidateId: string };
     }
   | {
       type: "return-item-to-candidate-pool";
@@ -101,6 +112,8 @@ export type WorkspaceCommand =
   | { type: "update-trip-budget-target"; commandId: string; value?: Money };
 
 const WORKSPACE_COMMAND_TYPES = [
+  "append-day",
+  "add-place",
   "reorder-item",
   "move-item-to-day",
   "update-item-field",
@@ -167,6 +180,46 @@ export function executeWorkspaceCommand(
   if (precondition !== undefined) return failure(workspace, command.commandId, precondition);
   const [next, patches, inversePatches] = produceWithPatches(workspace, (draft) => {
     switch (command.type) {
+      case "append-day": {
+        const id = command.newDayId;
+        const date = followingDate(draft.trip.end_date)!;
+        draft.trip.end_date = date;
+        draft.daysById[id] = { id, date };
+        draft.dayOrder.push(id);
+        draft.itemOrderByDayId[id] = [];
+        break;
+      }
+      case "add-place": {
+        const { newId, newPlaceId, target } = command;
+        const title = command.name.trim();
+        draft.placesById[newPlaceId] = {
+          id: newPlaceId,
+          name: title,
+          match_status: "confirmed",
+          match_source: "manual"
+        };
+        const entry = {
+          id: newId,
+          title,
+          place_id: newPlaceId,
+          type: "other",
+          priority: "want",
+          ...(command.notes?.trim() ? { notes: command.notes.trim() } : {})
+        } as const;
+        if (target) {
+          draft.itemsById[newId] = {
+            ...entry,
+            dayId: target.dayId,
+            expenseIds: [],
+            time: { precision: "unscheduled" }
+          };
+          draft.itemOrderByDayId[target.dayId]!.splice(target.index, 0, newId);
+          rebuildSegments(draft, [target.dayId]);
+        } else {
+          draft.candidatesById[newId] = { ...entry, state: "available" };
+        }
+        break;
+      }
       case "reorder-item":
         moveWithin(draft.itemOrderByDayId[command.dayId]!, command.itemId, command.toIndex);
         rebuildSegments(draft, [command.dayId]);
@@ -184,6 +237,12 @@ export function executeWorkspaceCommand(
         setEditableItemField(draft.itemsById[command.itemId]!, command.field, command.value);
         break;
       case "schedule-candidate":
+        if (command.replace)
+          returnItemToCandidatePool(draft, {
+            type: "return-item-to-candidate-pool",
+            commandId: command.commandId,
+            ...command.replace
+          });
         scheduleCandidate(draft, command);
         break;
       case "return-item-to-candidate-pool":
@@ -267,7 +326,7 @@ export function executeWorkspaceCommand(
     next,
     patches,
     inversePatches,
-    affectedEntityIds: affectedIds(command),
+    affectedEntityIds: affectedIds(command, workspace),
     generatedIssues
   };
 }
@@ -289,10 +348,49 @@ function runtimeCommandId(value: unknown): string {
   return typeof commandId === "string" ? commandId : "";
 }
 
+function followingDate(date: string): string | undefined {
+  const d = new Date(date + "T00:00:00Z");
+  if (
+    !Number.isFinite(d.getTime()) ||
+    d.toISOString().slice(0, 10) !== date ||
+    date === "9999-12-31"
+  )
+    return undefined;
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
 function validateCommand(
   workspace: WorkspaceDocument,
   command: WorkspaceCommand
 ): CommandFailure | undefined {
+  if (command.type === "append-day") {
+    const last = workspace.dayOrder.at(-1);
+    return !isTripSpecStableId(command.newDayId) ||
+      workspaceHasStableId(workspace, command.newDayId) ||
+      !last ||
+      workspace.daysById[last]?.date !== workspace.trip.end_date ||
+      !followingDate(workspace.trip.end_date)
+      ? fail("APPEND_DAY")
+      : undefined;
+  }
+  if (command.type === "add-place") {
+    const { newId, newPlaceId, target } = command;
+    if (
+      typeof command.name !== "string" ||
+      !command.name.trim() ||
+      (command.notes !== undefined && typeof command.notes !== "string") ||
+      !isTripSpecStableId(newId) ||
+      !isTripSpecStableId(newPlaceId) ||
+      newId === newPlaceId ||
+      workspaceHasStableId(workspace, newId) ||
+      workspaceHasStableId(workspace, newPlaceId)
+    )
+      return fail("ADD_PLACE");
+    if (target === undefined) return undefined;
+    if (!target || !isTripSpecStableId(target.dayId)) return fail("ADD_PLACE");
+    return validInsert(workspace, target.dayId, target.index, "ADD_PLACE");
+  }
   if (command.type === "reorder-item")
     return validOrder(workspace, command.dayId, command.itemId, command.toIndex, "REORDER");
   if (command.type === "move-item-to-day")
@@ -331,6 +429,17 @@ function validateCommand(
       : undefined;
   if (command.type === "schedule-candidate") {
     const candidate = workspace.candidatesById[command.candidateId];
+    const replacement = command.replace;
+    if (
+      replacement !== undefined &&
+      (!replacement ||
+        !isTripSpecStableId(replacement.itemId) ||
+        workspace.itemOrderByDayId[command.dayId]?.[command.index] !== replacement.itemId ||
+        !isTripSpecStableId(replacement.newCandidateId) ||
+        replacement.newCandidateId === command.newItemId ||
+        workspaceHasStableId(workspace, replacement.newCandidateId))
+    )
+      return fail("SCHEDULE");
     return candidate === undefined ||
       candidate.state !== "available" ||
       typeof candidate.title !== "string" ||
@@ -433,6 +542,10 @@ function returnItemToCandidatePool(
   if (item.origin_candidate_id !== undefined) {
     const candidate = workspace.candidatesById[item.origin_candidate_id]!;
     candidate.state = "available";
+    candidate.title = item.title;
+    candidate.priority = item.priority ?? candidate.priority;
+    if (item.notes === undefined) delete candidate.notes;
+    else candidate.notes = item.notes;
     delete candidate.scheduled_item_id;
     rebuildSegments(workspace, [item.dayId]);
     return;
@@ -663,11 +776,25 @@ function remove(values: string[], id: string): void {
   const index = values.indexOf(id);
   if (index >= 0) values.splice(index, 1);
 }
-function affectedIds(command: WorkspaceCommand): string[] {
+function affectedIds(command: WorkspaceCommand, workspace: WorkspaceDocument): string[] {
+  if (command.type === "append-day") return [command.newDayId, "trip"];
+  if (command.type === "add-place")
+    return [command.newPlaceId, command.newId, ...(command.target ? [command.target.dayId] : [])];
   if (command.type === "reorder-item") return [command.dayId, command.itemId];
   if (command.type === "move-item-to-day") return [command.itemId, command.targetDayId];
   if (command.type === "schedule-candidate")
-    return [command.candidateId, command.newItemId, command.dayId];
+    return [
+      command.candidateId,
+      command.newItemId,
+      command.dayId,
+      ...(command.replace
+        ? [
+            command.replace.itemId,
+            workspace.itemsById[command.replace.itemId]?.origin_candidate_id ??
+              command.replace.newCandidateId
+          ]
+        : [])
+    ];
   if (command.type === "return-item-to-candidate-pool") return [command.itemId];
   if (command.type === "confirm-place-match") return [command.placeId];
   if (command.type === "update-item-field") return [command.itemId];

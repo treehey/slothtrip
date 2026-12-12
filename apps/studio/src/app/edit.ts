@@ -27,6 +27,15 @@ export function edit(
       : crypto.randomUUID());
   function commandFor(): WorkspaceCommand | undefined {
     switch (intent.type) {
+      case "append-day":
+        return { type: intent.type, commandId, newDayId: "day_" + crypto.randomUUID() };
+      case "add-place":
+        return {
+          ...intent,
+          commandId,
+          newPlaceId: "place_" + crypto.randomUUID(),
+          newId: (intent.target ? "item_" : "candidate_") + crypto.randomUUID()
+        };
       case "confirm-place-match":
       case "update-item-time":
       case "update-item-field":
@@ -50,6 +59,14 @@ export function edit(
           type: intent.type,
           commandId,
           candidateId: intent.candidateId,
+          ...(intent.replaceItemId
+            ? {
+                replace: {
+                  itemId: intent.replaceItemId,
+                  newCandidateId: "candidate_" + crypto.randomUUID()
+                }
+              }
+            : {}),
           dayId: intent.targetDayId,
           index: intent.targetIndex,
           newItemId: "item_" + crypto.randomUUID()
@@ -84,10 +101,12 @@ export function edit(
     history: nextHistory,
     affectedEntityIds: result.affectedEntityIds,
     selectedItemId:
-      command.type === "schedule-candidate"
-        ? command.newItemId
-        : "itemId" in command
-          ? command.itemId
-          : undefined
+      command.type === "add-place" && command.target
+        ? command.newId
+        : command.type === "schedule-candidate"
+          ? command.newItemId
+          : "itemId" in command
+            ? command.itemId
+            : undefined
   };
 }
