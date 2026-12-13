@@ -52,15 +52,17 @@ q("""
         min(name) filter(lang='ja' and kind='label') as native,
         first(name order by case lang when 'zh-cn' then 0 when 'zh-hans' then 1
           when 'zh' then 2 else 3 end, name) filter(lang like 'zh%' and kind='label') as zh,
-        list(distinct name) filter(lang like 'zh%' and kind='alias') as extra
+        list(distinct name) filter((lang like 'zh%' or lang='ja') and kind='alias') as extra
       from names
       where length(name) between 2 and 52 and
         (lang in ('zh','zh-hans','zh-cn','zh-hant','zh-tw','zh-hk')
-        or (lang in ('en','ja') and kind='label' and qid in (select qid from places where sitelinks>=12)))
+        or (lang='en' and kind='label' and qid in (select qid from places where sitelinks>=12))
+        or (lang='ja' and qid in (select qid from places where country='Q17' and sitelinks>=4)))
       group by qid
     )
-    select a.qid,lat,lon,country,instance_of[1] as kind,sitelinks,zh,native,english,extra
-    from places a join labels n on n.qid=a.qid where zh is not null
+    select a.qid,lat,lon,country,instance_of[1] as kind,sitelinks,
+      coalesce(zh,native) as primary_name,native,english,extra
+    from places a join labels n on n.qid=a.qid where zh is not null or native is not null
 """)
 
 # Keep travel destinations and major cities, not the full set of administrative subdivisions.
@@ -270,6 +272,35 @@ suffix = (
     "古道",
     "湖畔",
     "窟",
+    "楼",
+    "樓",
+    "広場",
+    "教会",
+    "坂",
+    "大佛",
+    "遗迹",
+    "遺跡",
+    "步行区",
+    "步行區",
+    "文化街区",
+    "文化街區",
+    "老城区",
+    "老城區",
+    "景觀台",
+    "剧场",
+    "劇場",
+    "书局",
+    "書局",
+    "咖啡店",
+    "博物苑",
+    "弄堂",
+    "栈道",
+    "棧道",
+    "百货",
+    "百貨",
+    "溪",
+    "风景名胜区",
+    "岩",
 )
 converter = OpenCC("t2s")
 
@@ -378,8 +409,10 @@ for uid, y, x, cc, k, links, raw, native, en, aliases in q(
         if cc == "Q17":
             alias.append(native)
     if aliases:
+        # add() removes duplicates after script conversion. A pre-conversion
+        # cap can inadvertently drop the common Chinese name (e.g. 金阁寺).
         for a in sorted(aliases):
-            if re.fullmatch(r"[\u3400-\u9fff]{2,15}", a) and len(alias) < 9:
+            if re.fullmatch(r"[\u3400-\u9fff]{2,15}", a):
                 alias += [a, simplify(a)]
     if cc == "Q148" and len(name) > 4 and name.endswith(("风景区", "景区", "风景名胜区")):
         alias.append(re.sub(r"(风景名胜区|风景区|景区)$", "", name))

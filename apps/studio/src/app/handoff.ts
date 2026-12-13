@@ -9,6 +9,7 @@ export function itineraryForChat(
   includeNotes: boolean,
   includeCoords: boolean
 ) {
+  const missing = new Set<string>();
   const clean = (s: string) =>
     s
       .replace(/[\n\r]+/gu, " ")
@@ -20,6 +21,7 @@ export function itineraryForChat(
   function point(s: { title: string; place_id?: string; notes?: string; priority?: string }) {
     const place = domain.placesById[s.place_id ?? ""];
     const geo: Geo | undefined = place?.geo;
+    if (place && !geo) missing.add(clean(s.title));
     const coord =
       includeCoords && geo?.crs && geo.crs !== "UNKNOWN"
         ? ` @${geo.crs}(${geo.latitude},${geo.longitude})`
@@ -50,5 +52,5 @@ export function itineraryForChat(
   }
   const candidates = Object.values(domain.candidatesById).filter((c) => c.state === "available");
   if (candidates.length) rows.push("备选：" + candidates.map(point).join(" → "));
-  return rows.join("\n");
+  return { material: rows.join("\n"), missing: [...missing] };
 }

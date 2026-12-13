@@ -75,8 +75,18 @@ export function indexPlaces(rows: Entry[]) {
       }
     }
   }
-  function options(name: string, center?: Geo) {
-    const hits = exact(name);
+  function matches(name: string, area?: string) {
+    const literal = exact(name);
+    if (literal.length || !area || !city(area)) return literal;
+    // Only remove a city repeated verbatim in a stop on the same itinerary day.
+    // Keep complete names such as 巴黎圣母院 and never strip a different city's name.
+    const prefix = normalize(area).replace(/市$/u, "");
+    const label = normalize(name);
+    if (prefix.length < 2 || !label.startsWith(prefix)) return literal;
+    return exact(label.slice(prefix.length).replace(/^市/u, ""));
+  }
+  function options(name: string, center?: Geo, area?: string) {
+    const hits = matches(name, area);
     const query = normalize(name);
     if (!hits.length && query.length >= 2) {
       for (const [key, rows] of names) {
@@ -90,8 +100,8 @@ export function indexPlaces(rows: Entry[]) {
       .filter((a, i, sorted) => sorted.slice(0, i).every((b) => distance(a.geo, b.geo) > 0.15))
       .slice(0, 6);
   }
-  function resolve(name: string, center?: Geo) {
-    const hits = order(exact(name), center);
+  function resolve(name: string, center?: Geo, area?: string) {
+    const hits = order(matches(name, area), center);
     if (!hits.length) return;
     const nearby = center ? hits.filter((h) => proximity(h, center) < 200) : hits;
     const best = nearby[0];
@@ -171,7 +181,7 @@ export function locate(doc: TripSpecDocument, db: Catalog | undefined, lake: boo
       }
       if (!db) continue;
       const center = p.city ? (db.city(p.city) ?? db.context(p.city)) : region;
-      const hit = db.resolve(p.name, center);
+      const hit = db.resolve(p.name, center, p.city);
       if (hit) attach(p, hit);
       else pending.push(p);
     }

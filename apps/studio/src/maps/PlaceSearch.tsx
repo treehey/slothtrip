@@ -24,7 +24,7 @@ export function PlaceSearch({
       void loadPlaces().then(
         (db) => {
           const origin = city ? (db.city(city) ?? center) : center;
-          if (live) show({ term: query, results: db.options(query, origin), origin });
+          if (live) show({ term: query, results: db.options(query, origin, city), origin });
         },
         () => {
           if (live) show({ term: query });

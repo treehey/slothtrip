@@ -18,12 +18,20 @@ export function ContinueChat({
   const { state, dispatch } = useStudio();
   const [notes, withNotes] = useState(false);
   const [coords, withCoords] = useState(false);
+  const [verify, ask] = useState(false);
   const [instruction, write] = useState("");
   const [copied, setCopied] = useState("");
   const domain = state.workspace.record!.domain;
-  const material = itineraryForChat(domain, notes, coords);
+  const { material, missing } = itineraryForChat(domain, notes, coords);
+  const checkPlaces =
+    verify && missing.length
+      ? "请结合原攻略核对下列地点的城市和正式名称。能核实的可补 WGS84 坐标，不能核实就保留原名并留空坐标。不要用附近地标或城市中心代替。待定位地点：" +
+        missing.join("、") +
+        "。"
+      : "";
   const preferences =
     "这份路线是我最新修改的版本。以这里的分天、站点顺序、必去和备选为准，没要求修改的尽量保留。请返回完整的新路线。" +
+    checkPlaces +
     instruction;
   const content = guidebookPrompt(material, preferences);
   return (
@@ -49,12 +57,18 @@ export function ContinueChat({
           附上坐标
         </label>
       </div>
+      {missing.length > 0 && (
+        <label className="match-choice">
+          <input type="checkbox" checked={verify} onChange={(e) => ask(e.target.checked)} />请 AI
+          核对 {missing.length} 处待定位地点
+        </label>
+      )}
       <label>
         复制内容预览
         <textarea rows={7} value={content} readOnly onFocus={(e) => e.target.select()} />
       </label>
       <small>
-        新版路线会先预览，确认后替换。预算、预约和保护状态不会自动合并，需要完整备份时请先导出
+        确认导入后，整份路线会被替换。未带回的备注、位置、预算和预约等不会自动保留。需要完整备份请先导出
         JSON。
       </small>
       {copied === content && (

@@ -19,7 +19,7 @@ SlothTrip Studio 把收藏的攻略整理成一份可以动手调整的旅行草
 1. 在首页点「整理我的攻略」。文字攻略可以合并粘贴，补一句天数和偏好，再复制给常用的 AI。只有截图时选「攻略截图」，把复制的要求和图片一起发给能看图的 AI。攻略已经发给 AI 时选「已在 AI 里」，只复制整理要求和偏好。Studio 不读取对话和图片，不嵌入模型，也不调用 AI API。
 2. 用「粘贴 AI 回复」把按天整理的内容贴回「每日路线」。也可以填入成都或东京示例，或从空白一天开始。核对城市、日期、站点及地图位置，确认后才替换当前行程。新旅行默认从下个周六开始，默认币种为 CNY。
 3. 预览确认后，拖动日程手柄或「游览顺序」中的站号调顺序。点站点标记必去、换日期，或用备选替换。点「全程一览」查看多日安排。「加一天」会在行程末尾增加一个空白日。
-4. 想再和 AI 商量时，点「交给 AI 继续改」，写下希望调整的地方，检查预览后自己复制给外部 AI。默认带上标题、分天顺序、必去和备选，站点备注和坐标需单独勾选。「粘贴新版路线」沿用当前出发日。确认导入会整份替换，时间、预算、预约和保护状态不会自动合并。需要保留完整信息时先导出 JSON。
+4. 想再和 AI 商量时，点「交给 AI 继续改」，写下希望调整的地方，检查预览后自己复制给外部 AI。默认带上标题、分天顺序、必去和备选，站点备注和坐标需单独勾选。地名没匹配上时，可勾选「请 AI 核对」，把待定位的名称列给外部 AI。「粘贴新版路线」沿用当前出发日。确认导入会整份替换，时间、预算、预约和保护状态不会自动合并。需要保留完整信息时先导出 JSON。
 
 ```text
 标题：成都慢游
@@ -91,7 +91,7 @@ pnpm build
 
 ### 全球底图与地名库
 
-[OpenFreeMap](https://openfreemap.org/) 提供矢量图块，© [OpenMapTiles](https://openmaptiles.org/)，数据 © [OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright)。地名库筛选自 [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing)（CC0，经 [Wikidata Gazetteer](https://huggingface.co/datasets/yuiseki/wikidata-gazetteer/tree/ef7674b5b00f2af07e792332b1d2d9f8ffccdff1)）和 [Atlas of China](https://www.atlasofchina.com/data/)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），包含 115,225 条记录及补充的常见别名。授权和处理说明见[地图与数据来源](apps/studio/src/maps/credits.txt)。
+[OpenFreeMap](https://openfreemap.org/) 提供矢量图块，© [OpenMapTiles](https://openmaptiles.org/)，数据 © [OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright)。地名库筛选自 [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing)（CC0，经 [Wikidata Gazetteer](https://huggingface.co/datasets/yuiseki/wikidata-gazetteer/tree/ef7674b5b00f2af07e792332b1d2d9f8ffccdff1)）和 [Atlas of China](https://www.atlasofchina.com/data/)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），包含 118,833 条记录和 251,453 个不同写法，含中日文别称。授权和处理说明见[地图与数据来源](apps/studio/src/maps/credits.txt)。
 
 构建直接使用仓库中的压缩地名表。重建时，把原始的 `names.parquet`、`places.parquet`、`sites.csv` 和 `places.csv` 放进独立的临时目录，在仓库根运行 `python tooling/build-gazetteer.py <临时目录>`。脚本校验输入摘要。验证环境为 Python 3.13、DuckDB 2.0.1 和 opencc-python-reimplemented 0.1.7。
 

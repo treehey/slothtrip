@@ -27,6 +27,18 @@ describe("external AI outline and local name matching", () => {
     expect(db.resolve("天安门广场", db.city("东京"))).toBeUndefined();
     expect(db.resolve("没有收录的小馆子")).toBeUndefined();
   });
+  it("matches explicit city prefixes and local-script aliases without stripping unrelated city names", () => {
+    const d = compile(
+      "城市：成都市\n第1天：成都宽窄巷子 → 成都市人民公园 → 上海人民公园\n城市：京都\n第2天：二年坂 → 二寧坂\n城市：上海\n第3天：武康大楼"
+    );
+    expect(d.places[0]?.geo?.longitude).toBeCloseTo(104.04918);
+    expect(d.places[1]?.geo?.longitude).toBeCloseTo(104.05541);
+    expect(d.places[2]?.geo).toBeUndefined();
+    expect(d.places[3]?.geo?.latitude).toBeCloseTo(34.998593);
+    expect(d.places[4]?.geo).toEqual(d.places[3]?.geo);
+    expect(d.places[5]?.geo?.longitude).toBeCloseTo(121.43362);
+    expect(db.resolve("白云山", db.city("广州"))).toBeUndefined();
+  });
   it("honors city changes and preserves explicit coordinates, including non-WGS84 and backup places", () => {
     const result = compile(
       "标题：东京与京都\n城市：东京\n第1天：东京塔 → 浅草寺 → 小店 @GCJ02(31,110)\n城市：京都\n第2天：清水寺 → 伏见稻荷大社\n备选：金阁寺"
@@ -64,11 +76,12 @@ describe("external AI outline and local name matching", () => {
       });
       expect(preview.summary.errorCount).toBe(0);
       const domain = preview.normalizedCandidate!;
-      const clean = itineraryForChat(domain, false, false);
+      const { material: clean, missing } = itineraryForChat(domain, false, false);
+      expect(missing).toEqual([]);
       expect(clean).not.toContain("WGS84");
       expect(clean).not.toContain("【");
       expect(clean).not.toContain("wikidata");
-      const full = itineraryForChat(domain, true, true);
+      const { material: full } = itineraryForChat(domain, true, true);
       expect(full).toContain("WGS84");
       expect(full).toContain("【");
       expect(compile(full).places.map((p) => p.geo)).toEqual(coords);

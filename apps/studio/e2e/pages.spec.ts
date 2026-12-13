@@ -284,12 +284,19 @@ test("centers on the supplied city without marking unmatched places as located",
   const world = page.getByLabel("全球路线地图");
   await expect(world).toBeVisible();
   await expect(page.locator(".geo-node")).toHaveCount(0);
+  await button(page, "交给 AI 继续改").click();
+  const ask = page.getByRole("checkbox", { name: "请 AI 核对 1 处待定位地点" });
+  await expect(ask).not.toBeChecked({ timeout: 2000 });
+  await ask.check();
+  await expect(page.getByLabel("复制内容预览")).toHaveValue(/待定位地点：行程里的一家私房小店/);
+  await button(page, "关闭").click();
   await button(page, "行程里的一家私房小店").click();
   await world.click({ position: { x: 151, y: 113 } });
   await button(page, "确认位置").click();
   await expect(page.locator(".geo-node")).toHaveCount(1);
   await button(page, "交给 AI 继续改").click();
   await page.getByLabel("附上坐标").check();
+  await expect(ask).toHaveCount(0);
   await expect(page.getByLabel("复制内容预览")).toHaveValue(/@WGS84\(35\.\d+,139\./);
 });
 
