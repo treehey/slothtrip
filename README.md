@@ -1,12 +1,14 @@
 # SlothTrip
 
-[打开 SlothTrip](https://treehey.github.io/slothtrip/) · [看西湖两日路线图](https://treehey.github.io/slothtrip/?demo=1&map=all) · [整理自己的攻略](https://treehey.github.io/slothtrip/?guide=1)
+[打开 SlothTrip](https://treehey.github.io/slothtrip/) · [成都](https://treehey.github.io/slothtrip/?demo=chengdu) · [东京](https://treehey.github.io/slothtrip/?demo=tokyo) · [西湖](https://treehey.github.io/slothtrip/?demo=1&map=all) · [整理攻略](https://treehey.github.io/slothtrip/?guide=1) · [粘贴 AI 回复](https://treehey.github.io/slothtrip/?guide=reply)
 
 SlothTrip Studio 把收藏的攻略整理成一份可以动手调整的旅行草图。先看每天去哪、哪几站必去，再慢慢补时间和花费。行程保存在本机浏览器。
 
 ## 先用地图试一遍
 
-在[互动演示](https://treehey.github.io/slothtrip/?demo=1&map=all)里，北岸和南岸按天分色。点「平湖秋月」，选「用备选替换」，换成「浙江省博物馆」。第一天的参考步行距离会从约 2.8 km 变成 2.9 km。点「全程一览」再看两天的分布。
+打开[成都两日游](https://treehey.github.io/slothtrip/?demo=chengdu)，点地图上的「人民公园」，再点「上移」。看日程和连线怎样一起改变。点「交给 AI 继续改」可以预览新的顺序。切换到[东京](https://treehey.github.io/slothtrip/?demo=tokyo)试试其他城市。
+
+在[西湖演示](https://treehey.github.io/slothtrip/?demo=1&map=all)里，北岸和南岸按天分色。点「平湖秋月」，选「用备选替换」，换成「浙江省博物馆」。第一天的参考步行距离会从约 2.8 km 变成 2.9 km。点「全程一览」再看两天的分布。
 
 - 点地图编号和日程会选中同一站。可以缩放、平移、回到路线范围，重叠的站号可重复点按。「显示备选」会标出可定位的备选，点旗子即可选择加入当天。「地图选点」能把自己挑的坐标连同名称加入日程或备选。
 - 地图上的实线是离线步行参考，虚线是直线连接。参考总长只在各段都有步道数据时显示，取自附近路网节点，不含进出景点的短接线。遇到缺失坐标会留空。出入口、开放情况、可通行性需要自己核对。
@@ -14,20 +16,27 @@ SlothTrip Studio 把收藏的攻略整理成一份可以动手调整的旅行草
 
 ## 从攻略开始
 
-1. 在首页点「整理我的攻略」。文字攻略可以合并粘贴，补一句天数和偏好，再复制给常用的 AI。只有截图时选「攻略截图」，把复制的要求和图片一起发给能看图的 AI。Studio 不读取你的对话或图片，也不会自动发送任何内容。
-2. 把 AI 的回答贴回「每日路线」。也可以直接写下面这样的清单，或从空白一天开始。出发日默认下个周六，请在预览前核对。日期按天顺延，默认币种为 CNY。
+1. 在首页点「整理我的攻略」。文字攻略可以合并粘贴，补一句天数和偏好，再复制给常用的 AI。只有截图时选「攻略截图」，把复制的要求和图片一起发给能看图的 AI。攻略已经发给 AI 时选「已在 AI 里」，只复制整理要求和偏好。Studio 不读取对话和图片，不嵌入模型，也不调用 AI API。
+2. 用「粘贴 AI 回复」把按天整理的内容贴回「每日路线」。也可以填入成都或东京示例，或从空白一天开始。核对城市、日期、站点及地图位置，确认后才替换当前行程。新旅行默认从下个周六开始，默认币种为 CNY。
 3. 预览确认后，拖动日程手柄或「游览顺序」中的站号调顺序。点站点标记必去、换日期，或用备选替换。点「全程一览」查看多日安排。「加一天」会在行程末尾增加一个空白日。
+4. 想再和 AI 商量时，点「交给 AI 继续改」，写下希望调整的地方，检查预览后自己复制给外部 AI。默认带上标题、分天顺序、必去和备选，站点备注和坐标需单独勾选。「粘贴新版路线」沿用当前出发日。确认导入会整份替换，时间、预算、预约和保护状态不会自动合并。需要保留完整信息时先导出 JSON。
 
 ```text
-标题：杭州周末慢游
-第1天（湖畔散步）：*断桥【早点去】 → 白堤 → 孤山
-第2天：留白
-备选：九溪烟树【晴天再去】
+标题：成都慢游
+城市：成都
+第1天（老城散步）：*杜甫草堂【上午慢逛】 → 宽窄巷子 → 人民公园
+第2天：文殊院 → 春熙路 → 太古里
+备选：成都博物馆【下雨时去】
 ```
 
 星号表示必去，方括号内的提醒会保存在备注中。站点间也能用 `->` 分隔。杭州西湖附近的文字攻略还能在本地提取地名。试着粘贴「第一天逛断桥和平湖秋月，第二天去雷峰塔，备选灵隐寺」。提取按原文顺序和分天标记生成草稿，可能漏掉小店和偏好。核对匹配的同名地点再确认，已有坐标会保留。
 
-西湖一带有 WGS84 位置时可用离线底图。其他地区可用「游览顺序」。缺少坐标时只画示意线，不推断路程。当天有两处不同地点具备同一已知坐标系的坐标时，可切换到「相对方位」。它只连相邻且能定位的站点。可在详情里补录真实坐标，或在地名后、备注前写 `@WGS84(纬度,经度)`，也支持 GCJ02 和 BD09。请保留原始坐标系。
+### 地名匹配和地图
+
+- 另起一行写 `城市：东京`，换城市就在新一天之前再写一行。地名在浏览器里按城市和名称匹配，简称、分店和小店可能漏掉或重名。每个地名都会保留。同名点请核对，选中有位置的站点可以「校正位置」。没找到的点可在「待定位」中选中，移动十字标记后确认，或在详情里查地名、补坐标。
+- 有 WGS84 坐标时，西湖一带使用离线图，其他地区可加载全球底图。城市已知但一个地点也没匹配上时，地图可以从城市中心开始选点。没有城市提示可在「地图」里搜索城市或地标。虚线只表示顺序，缺失位置的路段会留空。
+- 「显示全球底图」默认勾选，预览前可以取消。成都和东京演示会直接加载底图。开启后浏览器向 OpenFreeMap 请求底图版本和可见区域图块，服务方能获知大致区域，不接收攻略、地名或行程文件。关闭后仍可编辑日程、查看游览顺序或相对方位。
+- 可在地名后、备注前写 `@WGS84(纬度,经度)`。GCJ02 和 BD09 原样保留，只用于可比站点之间的相对方位，不自动转换。
 
 ## 当前状态
 
@@ -80,9 +89,15 @@ pnpm build
 
 经明确授权后，`pnpm run publish:pages` 会重新构建，测试只在 `/slothtrip/` 子路径提供文件的站点，然后将校验过的静态文件推到 `treehey/slothtrip` 的 `gh-pages` 分支。它沿用远程分支历史，不强推，不切换工作树。站点[发布源](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)为该分支的根目录。
 
+### 全球底图与地名库
+
+[OpenFreeMap](https://openfreemap.org/) 提供矢量图块，© [OpenMapTiles](https://openmaptiles.org/)，数据 © [OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright)。地名库筛选自 [Wikidata](https://www.wikidata.org/wiki/Wikidata:Licensing)（CC0，经 [Wikidata Gazetteer](https://huggingface.co/datasets/yuiseki/wikidata-gazetteer/tree/ef7674b5b00f2af07e792332b1d2d9f8ffccdff1)）和 [Atlas of China](https://www.atlasofchina.com/data/)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)），包含 115,225 条记录及补充的常见别名。授权和处理说明见[地图与数据来源](apps/studio/src/maps/credits.txt)。
+
+构建直接使用仓库中的压缩地名表。重建时，把原始的 `names.parquet`、`places.parquet`、`sites.csv` 和 `places.csv` 放进独立的临时目录，在仓库根运行 `python tooling/build-gazetteer.py <临时目录>`。脚本校验输入摘要。验证环境为 Python 3.13、DuckDB 2.0.1 和 opencc-python-reimplemented 0.1.7。
+
 ### 西湖地图数据
 
-数据 © [OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright)，按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。使用 [Geofabrik 浙江数据](https://download.geofabrik.de/asia/china/zhejiang.html) 的 2026-12-01 快照，裁剪水系、绿地、街道与步道，简化几何，筛选了 261 个地名，并按路网预计算了 114 对地点之间的参考步行线。地图右下角「ODbL 数据」可下载衍生数据，含地名、几何、参考路段和坐标说明。地图不请求第三方瓦片。
+数据 © [OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright)，按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。使用 [Geofabrik 浙江数据](https://download.geofabrik.de/asia/china/zhejiang.html) 的 2026-12-01 快照，裁剪水系、绿地、街道与步道，简化几何，筛选了 261 个地名，并按路网预计算了 114 对地点之间的参考步行线。地图右下角「ODbL 数据」可下载衍生数据，含地名、几何、参考路段和坐标说明。西湖离线图不请求第三方瓦片。
 
 正常构建使用仓库中的数据。重建时按 `tooling/west-lake.py` 的说明操作，验证环境为 Python 3.13、osmium 4.4.0、Shapely 2.2.0 和 NetworkX 3.6.1。
 

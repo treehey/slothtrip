@@ -70,6 +70,9 @@ importers:
       "@dnd-kit/react":
         specifier: 0.5.0
         version: 0.5.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
+      "@mapbox/vector-tile":
+        specifier: 3.0.0
+        version: 3.0.0
       "@reduxjs/toolkit":
         specifier: 2.12.0
         version: 2.12.0(react-redux@9.3.0(@types/react@19.2.18)(react@19.2.8)(redux@5.0.1))(react@19.2.8)
@@ -88,6 +91,9 @@ importers:
       "@slothtrip/storage":
         specifier: workspace:*
         version: link:../../packages/storage
+      pbf:
+        specifier: 5.2.1
+        version: 5.2.1
       react:
         specifier: ^19.2.0
         version: 19.2.8
@@ -830,6 +836,18 @@ packages:
         integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==
       }
 
+  "@mapbox/point-geometry@1.1.0":
+    resolution:
+      {
+        integrity: sha512-YGcBz1cg4ATXDCM/71L9xveh4dynfGmcLDqufR+nQQy3fKwsAZsWd/x4621/6uJaeB9mwOHE6hPeDgXz9uViUQ==
+      }
+
+  "@mapbox/vector-tile@3.0.0":
+    resolution:
+      {
+        integrity: sha512-Qf10S1uIHMk20ri/IVBnpS+esUEkVaR5Hftmz88jTInrpmWgPGJfPe3LVjjlE77trLx8tH6qjTG7uWH9hIq/0Q==
+      }
+
   "@napi-rs/lzma-linux-x64-gnu@1.5.1":
     resolution:
       {
@@ -1312,6 +1330,12 @@ packages:
     resolution:
       {
         integrity: sha512-GhdPgy1el4/ImP05X05Uw4cw2/M93BCUmnEvWZNStlCzEKME4Fkk+YpoA5OiHNQmoS7Cafb8Xa3Pya8m1Qrzeg==
+      }
+
+  "@types/geojson@7946.0.16":
+    resolution:
+      {
+        integrity: sha512-6C8nqWur3j98U6+lXDfTUWIfgvZU+EumvpHKcYjujKH7woYyLj2sUmff0tRhrqM7BohUw7Pz3ZB1jj2gW9Fvmg==
       }
 
   "@types/json-schema@7.0.15":
@@ -2529,6 +2553,13 @@ packages:
         integrity: sha512-WUjGcAqP1gQacoQe+OBJsFA7Ld4DyXuUIjZ5cc75cLHvJ7dtNsTugphxIADwspS+AraAUePCKrSVtPLFj/F88w==
       }
 
+  pbf@5.2.1:
+    resolution:
+      {
+        integrity: sha512-5s6y6g3akGMF98eemb+3QZAWTCUHyox40TJOwcY4M1w40RvoXrfbRUVmY02RlRiEPyE6KVaM0xxfF4+4vjSJTQ==
+      }
+    hasBin: true
+
   picocolors@1.1.1:
     resolution:
       {
@@ -2586,6 +2617,12 @@ packages:
         integrity: sha512-Qb1gy5OrP5+zDf2Bvnzdl3jsTf1qXVMazbvCoKhtKqVs4/YK4ozX4gKQJJVyNe+cajNPn0KoC0MC3FUmaHWEmQ==
       }
     engines: { node: ^10.13.0 || ^12.13.0 || ^14.15.0 || >=15.0.0 }
+
+  protocol-buffers-schema@3.6.1:
+    resolution:
+      {
+        integrity: sha512-VG2K63Igkiv9p76tk1lilczEK1cT+kCjKtkdhw1dQZV3k3IXJbd3o6Ho8b9zJZaHSnT2hKe4I+ObmX9w6m5SmQ==
+      }
 
   punycode@2.3.1:
     resolution:
@@ -3524,6 +3561,14 @@ snapshots:
       "@jridgewell/resolve-uri": 3.1.2
       "@jridgewell/sourcemap-codec": 1.5.5
 
+  "@mapbox/point-geometry@1.1.0": {}
+
+  "@mapbox/vector-tile@3.0.0":
+    dependencies:
+      "@mapbox/point-geometry": 1.1.0
+      "@types/geojson": 7946.0.16
+      pbf: 5.2.1
+
   "@napi-rs/lzma-linux-x64-gnu@1.5.1":
     optional: true
 
@@ -3763,6 +3808,8 @@ snapshots:
   "@types/deep-eql@4.0.2": {}
 
   "@types/estree@1.0.9": {}
+
+  "@types/geojson@7946.0.16": {}
 
   "@types/json-schema@7.0.15": {}
 
@@ -4482,6 +4529,10 @@ snapshots:
 
   pathe@2.0.3: {}
 
+  pbf@5.2.1:
+    dependencies:
+      protocol-buffers-schema: 3.6.1
+
   picocolors@1.1.1: {}
 
   picomatch@4.0.5: {}
@@ -4509,6 +4560,8 @@ snapshots:
       ansi-regex: 5.0.1
       ansi-styles: 5.2.0
       react-is: 17.0.2
+
+  protocol-buffers-schema@3.6.1: {}
 
   punycode@2.3.1: {}
 

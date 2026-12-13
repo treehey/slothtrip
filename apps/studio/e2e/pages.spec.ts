@@ -10,6 +10,8 @@ const files = new Map<string, Buffer>();
 const types: Record<string, string> = {
   ".js": "text/javascript",
   ".json": "application/json",
+  ".bin": "application/octet-stream",
+  ".txt": "text/plain",
   ".css": "text/css",
   ".svg": "image/svg+xml",
   ".html": "text/html"
@@ -184,6 +186,143 @@ test("keeps itinerary editing available after an unavailable local map asset", a
   await expect(page.locator(".walking-leg")).toHaveCount(3);
   await expect(button(page, "2 · 平湖秋月")).toHaveAttribute("aria-pressed", "true");
 });
+test("pastes a reply, keeps unknown places, edits the actual route and copies only the requested outline", async ({
+  page,
+  context
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const external: string[] = [];
+  page.on("request", (r) => {
+    if (!r.url().startsWith(base)) external.push(r.url());
+  });
+  await page.route("https://tiles.openfreemap.org/**", (r) => r.abort());
+  await page.goto(base + "?guide=reply&studio-test=e2e-m4-reply");
+  await page.getByLabel("出发日期").fill("2031-09-13");
+  await page
+    .getByLabel("每日路线")
+    .fill(
+      "标题：成都慢游\n城市：成都\n第1天：*杜甫草堂【私密备注甲】 → 我家附近的小店甲 → 人民公园\n第2天：春熙路 → 太古里\n备选：成都博物馆"
+    );
+  await button(page, "预览路线").click();
+  await expect(page.getByRole("dialog")).toContainText("待定位 1 站");
+  await expect(page.locator(".preview-pin")).toHaveCount(2);
+  await page.getByRole("button", { name: /确认导入/ }).click();
+  const world = page.getByLabel("全球路线地图");
+  await expect(world).toBeVisible();
+  await expect(page.getByText(/底图未载入/)).toBeVisible();
+  await expect(page.locator(".straight-leg")).toHaveCount(0);
+  await button(page, "我家附近的小店甲").click();
+  await world.click({ position: { x: 143, y: 110 } });
+  await button(page, "确认位置").click();
+  await expect(page.locator(".straight-leg")).toHaveCount(2);
+  await button(page, "3 · 人民公园").click();
+  await button(page, "上移").click();
+  await expect(button(page, "2 · 人民公园")).toHaveAttribute("aria-pressed", "true");
+  await button(page, "交给 AI 继续改").click();
+  await button(page, "复制行程和要求").click();
+  const content = await page.evaluate(() => navigator.clipboard.readText());
+  expect(content).toContain("*杜甫草堂 → 人民公园 → 我家附近的小店甲");
+  expect(content).not.toContain("私密备注甲");
+  expect(content).not.toContain("@WGS84(");
+  await page.getByLabel("附上站点备注").check();
+  await page.getByLabel("附上坐标").check();
+  await button(page, "复制行程和要求").click();
+  const full = await page.evaluate(() => navigator.clipboard.readText());
+  expect(full).toContain("私密备注甲");
+  expect(full).toContain("@WGS84(");
+  await button(page, "粘贴新版路线").click();
+  await expect(page.getByLabel("出发日期")).toHaveValue("2031-09-13");
+  await page.getByLabel("每日路线").fill("城市：东京\n第1天：浅草寺 → 东京塔");
+  await button(page, "预览路线").click();
+  await expect(page.getByRole("dialog")).toContainText("替换当前行程");
+  await button(page, "关闭").click();
+  await expect(page.getByText("已保存到本机")).toBeVisible();
+  await page.reload();
+  await expect(button(page, "2 · 人民公园")).toBeVisible();
+  expect(external.length).toBeGreaterThan(0);
+  expect(external.every((url) => url === "https://tiles.openfreemap.org/planet")).toBe(true);
+});
+
+test("an existing AI conversation never includes material hidden in the text tab and can opt out of the tile layer", async ({
+  page,
+  context
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const external: string[] = [];
+  page.on("request", (r) => {
+    if (!r.url().startsWith(base)) external.push(r.url());
+  });
+  await page.goto(base + "?guide=1&studio-test=e2e-m4-private-chat");
+  await page.getByLabel("攻略原文").fill("不应出现的私人素材");
+  await button(page, "已在 AI 里").click();
+  await button(page, "复制整理要求").click();
+  await expect(page.getByLabel("每日路线")).toBeVisible();
+  const content = await page.evaluate(() => navigator.clipboard.readText());
+  expect(content).not.toContain("不应出现的私人素材");
+  expect(content).toContain("城市：");
+  await button(page, "试试东京").click();
+  await page.getByRole("checkbox", { name: "显示全球底图" }).uncheck();
+  await button(page, "预览路线").click();
+  await expect(page.getByRole("dialog")).toContainText("含坐标 7 处");
+  await page.getByRole("button", { name: /确认导入/ }).click();
+  await expect(button(page, "打开全球地图")).toBeVisible();
+  await expect(page.locator(".world-canvas")).toHaveCount(0);
+  await button(page, "相对方位").click();
+  await expect(page.locator(".geo-node")).toHaveCount(3);
+  expect(external).toEqual([]);
+});
+
+test("centers on the supplied city without marking unmatched places as located", async ({
+  page
+}) => {
+  await page.route("https://tiles.openfreemap.org/**", (r) => r.abort());
+  await page.goto(base + "?guide=reply&studio-test=e2e-m4-only-city");
+  await page.getByLabel("每日路线").fill("城市：东京\n第1天：行程里的一家私房小店");
+  await button(page, "预览路线").click();
+  await expect(page.getByRole("dialog")).toContainText("待定位 1 站");
+  await page.getByRole("button", { name: /确认导入/ }).click();
+  const world = page.getByLabel("全球路线地图");
+  await expect(world).toBeVisible();
+  await expect(page.locator(".geo-node")).toHaveCount(0);
+  await button(page, "行程里的一家私房小店").click();
+  await world.click({ position: { x: 151, y: 113 } });
+  await button(page, "确认位置").click();
+  await expect(page.locator(".geo-node")).toHaveCount(1);
+  await button(page, "交给 AI 继续改").click();
+  await page.getByLabel("附上坐标").check();
+  await expect(page.getByLabel("复制内容预览")).toHaveValue(/@WGS84\(35\.\d+,139\./);
+});
+
+test("adds a searched place outside Hangzhou with its matching location", async ({ page }) => {
+  await page.route("https://tiles.openfreemap.org/**", (r) => r.abort());
+  await page.goto(base + "?demo=tokyo");
+  await button(page, "查看第 1 天").click();
+  await button(page, "添加地点").click();
+  await page.getByLabel("地点名称").fill("东京塔");
+  await page.locator(".places-found button").first().click();
+  const panel = page.getByRole("dialog");
+  await expect(panel).toContainText("139.745");
+  await expect(panel).not.toContainText("杭州西湖");
+  await button(page, "加入路线").click();
+  await expect(page.locator(".direct-km")).toContainText("4/4");
+});
+
+test("unavailable name data keeps the outline usable and preserves supplied coordinates", async ({
+  page
+}) => {
+  await page.route("**/assets/world-places-*.bin", (r) => r.abort());
+  await page.goto(base + "?guide=reply&studio-test=e2e-m4-index-failure");
+  await page
+    .getByLabel("每日路线")
+    .fill("城市：巴黎\n第1天：卢浮宫 → 埃菲尔铁塔 @WGS84(48.8583,2.2945)");
+  await page.getByRole("checkbox", { name: "显示全球底图" }).uncheck();
+  await button(page, "预览路线").click();
+  await expect(page.getByRole("alert")).toContainText("地名库未能载入");
+  await expect(page.getByRole("dialog")).toContainText("含坐标 1 处");
+  await page.getByRole("button", { name: /确认导入/ }).click();
+  await expect(page.locator(".stop-main")).toHaveCount(2);
+});
+
 test("opens the shared demo URL directly without IndexedDB and fits desktop and phone widths", async ({
   page
 }) => {

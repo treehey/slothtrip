@@ -1,4 +1,6 @@
 import { useState, useMemo } from "react";
+import { loadPlaces, locate } from "./maps/gazetteer.js";
+import { setWorldEnabled } from "./maps/preference.js";
 import { lookup, creditUrl, extractLakeNotes } from "./maps/atlas.js";
 import { compileOutline, IMPORT_LIMITS } from "@slothtrip/importer";
 import { guidebookPrompt } from "@slothtrip/prompts";
@@ -6,6 +8,7 @@ import { useStudio } from "./app/useStudio.js";
 import { ImportPanel } from "./Start.js";
 import { Icon } from "./ui/Icon.js";
 import { Panel } from "./ui/Panel.js";
+import { sampleReplies } from "./app/cityDemo.js";
 
 function nextSaturday() {
   const d = new Date();
@@ -17,38 +20,54 @@ function nextSaturday() {
   ].join("-");
 }
 
-const sample =
-  "标题：杭州周末慢游\n第1天（湖畔散步）：*断桥【早点去】 → 白堤 → 孤山\n第2天：灵隐寺 → 法喜寺\n备选：九溪烟树【晴天再去】";
+const { chengdu: sample, tokyo } = sampleReplies;
 
 export function Guidebook({
   active,
+  reply = false,
   close,
   done
 }: {
   active: boolean;
+  reply?: boolean;
   close: () => void;
   done: () => void;
 }) {
   const { state, dispatch } = useStudio();
   const [material, setMaterial] = useState("");
   const [images, setImages] = useState(false);
-  const source = images ? "" : material;
+  const [inChat, chat] = useState(false);
+  const source = images || inChat ? "" : material;
   const local = useMemo(() => extractLakeNotes(source), [source]);
   const [preferences, setPreferences] = useState("");
   const [outline, setOutline] = useState("");
-  const [start, setStart] = useState(nextSaturday);
+  const [matching, working] = useState(false);
+  const [fallback, unavailable] = useState(false);
+  const [online, connect] = useState(true);
+  const [dateOverride, setStart] = useState<string>();
+  const existingDate = reply ? state.workspace.record?.domain.trip.start_date : undefined;
+  const start = dateOverride ?? existingDate ?? nextSaturday();
   const [matchLocal, match] = useState<boolean>();
   const parsed = useMemo(() => compileOutline(outline, start), [outline, start]);
-  const matches = parsed.ok ? parsed.document.places.filter((p) => !p.geo && lookup(p.name)) : [];
+  const matches = parsed.ok
+    ? parsed.document.places.filter(
+        (p) => !p.geo && (!p.city || p.city.startsWith("杭州")) && lookup(p.name)
+      )
+    : [];
   const useLake =
     matches.length > 0 &&
-    (matchLocal ?? (parsed.ok && parsed.document.trip.title.includes("杭州")));
+    (matchLocal ??
+      (parsed.ok &&
+        (parsed.document.trip.title.includes("杭州") ||
+          matches.some((p) => p.city?.startsWith("杭州")))));
   const [editing, edit] = useState(false);
+  const [backToSource, allowSource] = useState(false);
+  const pasting = editing || (reply && !backToSource);
   const [manual, setManual] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, fail] = useState("");
   if (!active) return null;
-  const busy = state.import.phase === "reading";
+  const busy = matching || state.import.phase === "reading";
   function clear() {
     setImages(false);
     setMaterial("");
@@ -58,15 +77,22 @@ export function Guidebook({
     setCopied(false);
     edit(false);
     fail("");
-    setStart(nextSaturday());
+    setStart(undefined);
     match(undefined);
+    unavailable(false);
+    chat(false);
+    allowSource(false);
   }
   if (state.import.preview)
     return (
       <ImportPanel
         outline
+        catalogError={fallback}
+        showMap={online}
         close={close}
         done={() => {
+          const id = state.import.preview?.normalizedCandidate?.trip.id;
+          if (id) setWorldEnabled(id, online);
           clear();
           done();
         }}
@@ -75,22 +101,19 @@ export function Guidebook({
   async function preview() {
     const result = compileOutline(outline, start);
     if (!result.ok) return fail(result.error);
-    if (useLake) {
-      for (const place of result.document.places) {
-        const g = !place.geo ? lookup(place.name) : undefined;
-        if (!g) continue;
-        place.geo = g;
-        place.city = "杭州";
-        place.sources = [
-          {
-            id: "source_" + place.id,
-            platform: "website",
-            title: "© OpenStreetMap 贡献者 · ODbL · 杭州",
-            url: creditUrl
-          }
-        ];
-      }
-    }
+    working(true);
+    unavailable(false);
+    const needsNames = result.document.places.some(
+      (p) => !p.geo && !(useLake && lookup(p.name) && (!p.city || p.city.startsWith("杭州")))
+    );
+    const db = needsNames
+      ? await loadPlaces().catch(() => {
+          unavailable(true);
+          return undefined;
+        })
+      : undefined;
+    locate(result.document, db, useLake);
+    working(false);
     result.document.trip.id = "trip_" + crypto.randomUUID();
     fail("");
     const response = await dispatch({
@@ -101,14 +124,40 @@ export function Guidebook({
       fail("未能保存预览。请检查本机存储空间后重试，原行程已保留。");
   }
   return (
-    <Panel title={editing ? "按天排路线" : "整理我的攻略"} onClose={close} locked={busy}>
-      {editing ? (
+    <Panel title={pasting ? "把 AI 回复放上地图" : "整理我的攻略"} onClose={close} locked={busy}>
+      <div className="flow-tabs" role="group" aria-label="与外部 AI 协作">
+        <button
+          disabled={busy}
+          aria-pressed={!pasting}
+          onClick={() => {
+            edit(false);
+            allowSource(true);
+            fail("");
+          }}
+        >
+          1 · 复制给 AI
+        </button>
+        <button
+          disabled={busy}
+          aria-pressed={pasting}
+          onClick={() => {
+            if (!outline && compileOutline(source, start).ok) setOutline(source);
+            edit(true);
+            fail("");
+          }}
+        >
+          2 · 粘贴 AI 回复
+        </button>
+      </div>
+      {pasting ? (
         <>
           {copied && (
             <div className="callout" role="status">
               {images
                 ? "已复制整理要求。把要求和截图一起发给能看图的 AI，再把回复粘贴到下方。"
-                : "已复制攻略和要求。粘贴到你常用的 AI，等它整理好，把回复粘贴到下方。"}
+                : inChat
+                  ? "已复制要求。粘贴到已有攻略的 AI 对话，等它整理好，把回复带回来。"
+                  : "已复制攻略和要求。粘贴到你常用的 AI，等它整理好，把回复粘贴到下方。"}
             </div>
           )}
           <label>
@@ -128,13 +177,16 @@ export function Guidebook({
           </label>
           <div className="format-hint">
             <p className="subtle">
-              一天一行，用 → 或 -&gt; 分隔地点。*
-              标出必去，【】里写理由。没想好的一天写「第2天：留白」。
+              用「城市：成都」指定位置范围，换城市时另起一行。每天一行，地点用 → 分隔。*
+              标出必去，【】里写提醒。
             </p>
             {!outline && (
               <div className="actions">
                 <button className="link" onClick={() => setOutline(sample)}>
                   填入示例试试
+                </button>
+                <button className="link" onClick={() => setOutline(tokyo)}>
+                  试试东京
                 </button>
                 <button className="link" onClick={() => setOutline("第1天：留白")}>
                   从空白一天开始
@@ -176,8 +228,25 @@ export function Guidebook({
                 fail("");
               }}
             />
-            <small>默认从下个周六开始。请在预览前核对日期，时间和费用可以留空。</small>
+            <small>
+              {existingDate ? "默认沿用当前行程的出发日期。" : "默认从下个周六开始。"}
+              请在预览前核对日期。
+            </small>
           </label>
+          <div className="map-permission">
+            <label className="match-choice">
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={online}
+                onChange={(e) => connect(e.target.checked)}
+              />
+              显示全球底图
+            </label>
+            <small>
+              地名在本机匹配。预览时 OpenFreeMap 仅收到可视区域的图块请求。取消勾选仍可编排路线。
+            </small>
+          </div>
           {error && <p role="alert">{error}</p>}
           <div className="actions">
             <button
@@ -185,7 +254,7 @@ export function Guidebook({
               disabled={!outline.trim() || !start || busy}
               onClick={preview}
             >
-              {busy ? "生成中…" : "预览路线"}
+              {matching ? "正在匹配地名…" : busy ? "生成中…" : "预览路线"}
               <Icon name="arrow" />
             </button>
             <button
@@ -193,6 +262,7 @@ export function Guidebook({
               disabled={busy}
               onClick={() => {
                 edit(false);
+                allowSource(true);
                 fail("");
               }}
             >
@@ -204,9 +274,10 @@ export function Guidebook({
         <>
           <div className="material-tabs modes" role="group" aria-label="素材形式">
             <button
-              aria-pressed={!images}
+              aria-pressed={!images && !inChat}
               onClick={() => {
                 setImages(false);
+                chat(false);
                 setManual(false);
               }}
             >
@@ -216,13 +287,28 @@ export function Guidebook({
               aria-pressed={images}
               onClick={() => {
                 setImages(true);
+                chat(false);
                 setManual(false);
               }}
             >
               攻略截图
             </button>
+            <button
+              aria-pressed={inChat}
+              onClick={() => {
+                chat(true);
+                setImages(false);
+                setManual(false);
+              }}
+            >
+              已在 AI 里
+            </button>
           </div>
-          {images ? (
+          {inChat ? (
+            <div className="callout">
+              攻略已发给 AI 的话，只需复制整理要求到原来的对话。这里不会读取对话或发送资料。
+            </div>
+          ) : images ? (
             <div className="callout">
               <b>截图留在你常用的 AI 里</b>
               <p>
@@ -264,9 +350,11 @@ export function Guidebook({
             />
           </label>
           <p className="subtle">
-            {images
-              ? "只复制整理要求和偏好。发送截图前请遮住私人信息。"
-              : "原文只在本标签页暂存，刷新后清空。复制会包含原文和偏好，请先删去私人信息。"}
+            {inChat
+              ? "只复制要求和偏好，不带入其他输入框里的内容。"
+              : images
+                ? "只复制整理要求和偏好。发送截图前请遮住私人信息。"
+                : "原文只在本标签页暂存，刷新后清空。复制会包含原文和偏好，请先删去私人信息。"}
           </p>
           {local && !outline && !compileOutline(source, start).ok && (
             <div className="geo-suggestions">
@@ -291,7 +379,7 @@ export function Guidebook({
               <span role="alert">浏览器未允许复制，请手动复制这段内容发给 AI。</span>
               <textarea
                 readOnly
-                value={guidebookPrompt(source, preferences)}
+                value={guidebookPrompt(source, preferences, inChat)}
                 onFocus={(e) => e.currentTarget.select()}
               />
             </label>
@@ -299,11 +387,12 @@ export function Guidebook({
           <div className="actions">
             <button
               className="primary"
-              disabled={!images && !material.trim()}
+              disabled={!inChat && !images && !material.trim()}
               onClick={async () => {
                 const result = await dispatch({
                   type: "copy-guidebook",
                   material: source,
+                  inChat,
                   preferences
                 });
                 if (result.status === "accepted") {
@@ -313,7 +402,7 @@ export function Guidebook({
               }}
             >
               <Icon name="copy" />
-              {images ? "复制截图整理要求" : "复制攻略和整理要求"}
+              {inChat ? "复制整理要求" : images ? "复制截图整理要求" : "复制攻略和整理要求"}
             </button>
             <button
               className="secondary"

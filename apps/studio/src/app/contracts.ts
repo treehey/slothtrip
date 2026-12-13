@@ -55,7 +55,7 @@ export type StudioIntent =
   | { type: "cancel-import" }
   | { type: "flush" }
   | { type: "confirm-place-match"; placeId: string; geo?: Geo }
-  | { type: "copy-guidebook"; material: string; preferences: string }
+  | { type: "copy-guidebook"; material: string; preferences: string; inChat?: boolean }
   | {
       type: "add-place";
       name: string;

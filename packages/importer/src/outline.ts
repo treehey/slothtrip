@@ -30,13 +30,19 @@ export function compileOutline(source: string, startDate: string): OutlineResult
   const places: Place[] = [];
   const candidates: CandidateItem[] = [];
   let title = "";
+  let city = "";
   const rows = source.trim().split(/\r?\n/u);
   if (/^```(?:text|markdown|md)?\s*$/iu.test(rows[0] ?? "") && rows.at(-1)?.trim() === "```") {
     rows[0] = "";
     rows.pop();
   }
   for (const [line, row] of rows.entries()) {
-    const text = row.trim();
+    // Tolerate a Markdown heading or list marker around a whole row. Keep single * priorities.
+    const text = row
+      .trim()
+      .replace(/^(?:#{1,6}|[-+•*])\s+/u, "")
+      .replace(/\*\*([^*]+)\*\*/gu, "$1")
+      .trim();
     if (!text) continue;
     const error = (detail: string) => invalid(`第 ${line + 1} 行，${detail}`);
     const heading = /^标题\s*[:：]\s*(.*)$/u.exec(text);
@@ -45,8 +51,17 @@ export function compileOutline(source: string, startDate: string): OutlineResult
       title = heading[1];
       continue;
     }
+    const destination = /^城市\s*[:：]\s*(.*)$/u.exec(text);
+    if (destination) {
+      city = destination[1]?.trim() ?? "";
+      if (!city || city.length > 80 || /[→【】]/u.test(city))
+        return error("一次写一个城市，例如「城市：成都」。");
+      continue;
+    }
     const day =
-      /^(?:第\s*(\d+)\s*天|day\s*(\d+))\s*(?:[（(]([^()（）]+)[）)])?\s*[:：]\s*(.*)$/iu.exec(text);
+      /^(?:第\s*(\d+)\s*天|d(?:ay)?\s*(\d+))\s*(?:[（(]([^()（）]+)[）)])?\s*[:：]\s*(.*)$/iu.exec(
+        text
+      );
     const pool = /^备选\s*[:：]\s*(.*)$/u.exec(text);
     if (!day && !pool && (!/→|->/u.test(text) || /[:：]/u.test(text)))
       return error("每天写一行，例如「第1天：西湖 → 断桥」。请删去额外的说明。");
@@ -85,7 +100,7 @@ export function compileOutline(source: string, startDate: string): OutlineResult
       if (places.length >= IMPORT_LIMITS.places) return error("地点过多，请拆成多次旅行。");
       // Names alone are not unique: keep independent places until the user verifies them.
       const id = "place_" + (places.length + 1);
-      places.push({ id, name, ...(geo ? { geo } : {}) });
+      places.push({ id, name, ...(city ? { city } : {}), ...(geo ? { geo } : {}) });
       const notes = part[3]?.trim();
       const fields = {
         title: name,

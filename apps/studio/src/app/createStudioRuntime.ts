@@ -21,10 +21,12 @@ import {
 } from "./contracts.js";
 import { edit } from "./edit.js";
 import { demoTrip } from "./demo.js";
+import { cityDemo, type DemoCity } from "./cityDemo.js";
 import { browserDownload, prepareDownload, type Download } from "./download.js";
 
 export interface RuntimeOptions {
   demo?: boolean;
+  demoCity?: DemoCity;
   overview?: boolean;
   storage?: StorageFactoryOptions;
   download?: Download;
@@ -112,8 +114,10 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
       if (disposed) return rejected("closed");
       if (options.demo) {
         const result = await preview({
-          fileName: "west-lake-demo.json",
-          bytes: new TextEncoder().encode(JSON.stringify(demoTrip))
+          fileName: "route-demo.json",
+          bytes: new TextEncoder().encode(
+            JSON.stringify(options.demoCity ? cityDemo(options.demoCity) : demoTrip)
+          )
         });
         const p = state().import.preview;
         if (
@@ -186,7 +190,7 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
       case "copy-official-prompt": {
         const content =
           intent.type === "copy-guidebook"
-            ? guidebookPrompt(intent.material, intent.preferences)
+            ? guidebookPrompt(intent.material, intent.preferences, intent.inChat)
             : intent.phase === "repair"
               ? current.import.preview?.repairPrompt?.content
               : planningPrompt(intent.phase, intent.language).content;

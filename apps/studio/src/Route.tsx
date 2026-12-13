@@ -1,7 +1,11 @@
 import { useRef, useState, useLayoutEffect, useEffect } from "react";
 import type { Geo } from "@slothtrip/schema";
 import { fetchAtlas, fitsAtlas, type Atlas } from "./maps/atlas.js";
-import { WestLake } from "./maps/WestLake.js";
+import { InteractiveMap } from "./maps/WestLake.js";
+import { usable } from "./maps/mercator.js";
+import { loadPlaces } from "./maps/gazetteer.js";
+import { PlaceSearch } from "./maps/PlaceSearch.js";
+import { useWorldEnabled, setWorldEnabled } from "./maps/preference.js";
 import { useDraggable, useDroppable } from "@dnd-kit/react";
 import type { PlanData, Stop } from "./app/plan.js";
 import { orderLayout, projectRoute, labelPositions, type Point } from "./app/route.js";
@@ -115,6 +119,36 @@ export function Route({
   const overview =
     mode === "all" && fitsAtlas(plan.overview.flatMap((d) => d.route.map((s) => s.geo)));
   const eligible = mode === "all" ? overview : local;
+  const globalAllowed = useWorldEnabled(plan.trip.id);
+  const [center, centerOn] = useState<Geo>();
+  const [term, search] = useState("");
+  // A city can center the map when none of today's stops matched. It must
+  // never stand in for a stop, become an exported coordinate or create a leg.
+  const cities = new Set(items.map((s) => s.place?.city).filter(Boolean));
+  const city = cities.size === 1 && !locations.some(Boolean) ? [...cities][0] : undefined;
+  useEffect(() => {
+    if (!globalAllowed || center || !city || all) return;
+    let live = true;
+    void loadPlaces().then(
+      (db) => {
+        const where = db.city(city) ?? db.context(city);
+        if (live && where) centerOn(where);
+      },
+      () => {
+        /* manual entry remains available */
+      }
+    );
+    return () => {
+      live = false;
+    };
+  }, [globalAllowed, city, center, all]);
+  const canShowWorld =
+    !eligible &&
+    (!!center ||
+      (all
+        ? plan.overview.some((d) => d.route.some((s) => usable(s.geo)))
+        : locations.some(usable)));
+  const world = globalAllowed && canShowWorld && mode !== "order" && mode !== "geo";
   useEffect(() => {
     if (!eligible || atlas !== undefined) return;
     let mounted = true;
@@ -131,7 +165,7 @@ export function Route({
     };
   }, [eligible, atlas]);
   const loading = eligible && mode !== "order" && atlas === undefined;
-  const map = eligible && mode !== "order" && atlas;
+  const map = world || !!(eligible && mode !== "order" && atlas);
   const compactChart = projectRoute(locations, width, 250);
   const expand = compactChart && compactChart.groups.length < compactChart.count;
   const chartHeight = expand ? 310 : 250;
@@ -162,11 +196,16 @@ export function Route({
               路线地图
             </button>
           )}
+          {!local && (center || locations.some(usable)) && globalAllowed && (
+            <button aria-pressed={world && !all} onClick={() => show("auto")}>
+              全球地图
+            </button>
+          )}
           <button aria-pressed={current === "order"} onClick={() => show("order")}>
             游览顺序
           </button>
           {projection && (!local || atlas === null) && (
-            <button aria-pressed={current === "geo"} onClick={() => show("geo")}>
+            <button aria-pressed={!world && current === "geo"} onClick={() => show("geo")}>
               相对方位
             </button>
           )}
@@ -186,6 +225,43 @@ export function Route({
           <Icon name="route" size={20} />
         )}
       </div>
+      {canShowWorld && !globalAllowed && (
+        <div className="enable-world">
+          <button
+            className="secondary"
+            onClick={() => {
+              setWorldEnabled(plan.trip.id, true);
+              if (!all) show("auto");
+            }}
+          >
+            打开全球地图
+          </button>
+          <span>OpenFreeMap 会收到当前区域的图块请求，不含攻略或行程。</span>
+        </div>
+      )}
+      {(large || globalAllowed) && !canShowWorld && !eligible && !all && (
+        <div className="map-center-search">
+          <label>
+            在地图上找位置
+            <input
+              placeholder="输入城市或地标，例如京都"
+              value={term}
+              onChange={(e) => search(e.target.value)}
+            />
+          </label>
+          <small>
+            选择地图中心后，点「待定位」下的站点补位置。OpenFreeMap 会收到该区域的图块请求。
+          </small>
+          <PlaceSearch
+            term={term}
+            select={(hit) => {
+              centerOn(hit.geo);
+              setWorldEnabled(plan.trip.id, true);
+              show("auto");
+            }}
+          />
+        </div>
+      )}
       {loading && (
         <div
           className="atlas-loader"
@@ -201,9 +277,10 @@ export function Route({
         </p>
       )}
       {map && (
-        <WestLake
-          key={mode === "all" ? "all" : "day"}
-          atlas={map}
+        <InteractiveMap
+          key={(world ? "world" : "local") + (mode === "all" ? "all" : "day")}
+          atlas={world ? undefined : (atlas ?? undefined)}
+          center={center}
           plan={plan}
           width={width}
           large={large}

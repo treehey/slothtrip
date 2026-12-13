@@ -10,13 +10,14 @@ import { Landscape } from "./ui/Landscape.js";
 import { Panel } from "./ui/Panel.js";
 import type { StudioIntent } from "./app/contracts.js";
 import { studioLink } from "./app/links.js";
+import { PreviewMap } from "./maps/PreviewMap.js";
 
 export function Landing({
   resume,
   open
 }: {
   resume: () => void;
-  open: (which: "ai" | "file" | "example" | "guidebook") => void;
+  open: (which: "ai" | "file" | "example" | "guidebook" | "reply") => void;
 }) {
   const { state } = useStudio();
   const trip = state.workspace.record?.domain.trip;
@@ -46,11 +47,15 @@ export function Landing({
             <p>
               把收藏的攻略交给常用的 AI，
               <br />
-              再把想去的地方，排进每一天。
+              把回复贴回来，在地图上调整每一天。
             </p>
             <div className="cover-actions">
               <button className="primary" onClick={() => open("guidebook")}>
                 整理我的攻略 <Icon name="arrow" />
+              </button>
+              <button className="demo-entry" onClick={() => open("reply")}>
+                <Icon name="pin" size={17} />
+                粘贴 AI 回复
               </button>
               <a className="demo-entry" href={studioLink("demo")}>
                 <Icon name="play" size={17} />
@@ -94,7 +99,16 @@ export function Landing({
         </div>
       </main>
       <footer className="row between">
-        <span>SlothTrip Studio</span>
+        <span>
+          <span>SlothTrip Studio</span> ·{" "}
+          <a
+            href={new URL("./maps/credits.txt", import.meta.url).href}
+            target="_blank"
+            rel="noreferrer"
+          >
+            地图与数据来源
+          </a>
+        </span>
         <span>TripSpec {TRIPSPEC_SCHEMA_VERSION} · JSON / YAML</span>
       </footer>
     </div>
@@ -196,11 +210,15 @@ export function Guide({ close, enter }: { close: () => void; enter: () => void }
 export function ImportPanel({
   close,
   done,
-  outline = false
+  outline = false,
+  showMap = false,
+  catalogError = false
 }: {
   close: () => void;
   done: () => void;
   outline?: boolean;
+  showMap?: boolean;
+  catalogError?: boolean;
 }) {
   const { state, dispatch } = useStudio();
   const [text, setText] = useState("");
@@ -312,15 +330,17 @@ export function ImportPanel({
               )}
             </small>
           </div>
+          {catalogError && (
+            <p role="alert">地名库未能载入。已保留站点和已有坐标，可返回重试或稍后补位置。</p>
+          )}
+          {draft && <PreviewMap draft={draft} enabled={showMap} />}
           {draft && (
             <ul className="preview-days">
               {Object.values(draft.placesById).some((p) => p.geo) && (
                 <li>
                   <small>
                     含坐标 {Object.values(draft.placesById).filter((p) => p.geo).length} 处
-                    {Object.values(draft.placesById).some((p) => p.city === "杭州")
-                      ? " · 已匹配杭州西湖同名地点，请核对"
-                      : ""}
+                    {" · 请核对同名地点。自动匹配的位置可在导入后改动。"}
                   </small>
                 </li>
               )}

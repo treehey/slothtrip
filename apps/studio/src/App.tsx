@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { StudioRuntimeProvider } from "./app/StudioRuntimeProvider.js";
 import { useStudio } from "./app/useStudio.js";
+import type { RuntimeOptions } from "./app/createStudioRuntime.js";
 import { M3PersistenceProbe } from "./M3PersistenceProbe.js";
 import { Plan } from "./Plan.js";
 import { Landing, Guide, ImportPanel } from "./Start.js";
@@ -8,10 +9,12 @@ import { Guidebook } from "./Guidebook.js";
 
 export function App() {
   const params = new URLSearchParams(window.location.search);
-  const demo = params.get("demo") === "1";
+  const kind = params.get("demo");
+  const demoCity = kind === "chengdu" || kind === "tokyo" ? kind : undefined;
+  const demo = kind === "1" || !!demoCity;
   const databaseName = params.get("studio-test");
-  const options = demo
-    ? { demo: true, overview: params.get("map") === "all" }
+  const options: RuntimeOptions | undefined = demo
+    ? { demo: true, demoCity, overview: !!demoCity || params.get("map") === "all" }
     : databaseName && /^e2e-m4-[a-z0-9-]{1,64}$/.test(databaseName)
       ? { storage: { databaseName } }
       : undefined;
@@ -19,19 +22,22 @@ export function App() {
   if (!demo && probe?.startsWith("e2e-m3-")) return <M3PersistenceProbe databaseName={probe} />;
   return (
     <StudioRuntimeProvider options={options}>
-      <Session startGuide={!demo && params.get("guide") === "1"} />
+      <Session
+        startGuide={!demo && params.get("guide") === "1"}
+        startReply={!demo && params.get("guide") === "reply"}
+      />
     </StudioRuntimeProvider>
   );
 }
 
-function Session({ startGuide }: { startGuide: boolean }) {
+function Session({ startGuide, startReply }: { startGuide: boolean; startReply: boolean }) {
   const { state, dispatch } = useStudio();
   const [home, showHome] = useState(false);
-  const [panel, open] = useState<"ai" | "file" | "guidebook" | null>(
-    startGuide ? "guidebook" : null
+  const [panel, open] = useState<"ai" | "file" | "guidebook" | "reply" | null>(
+    startReply ? "reply" : startGuide ? "guidebook" : null
   );
   const record = state.workspace.record;
-  function choose(which: "ai" | "file" | "example" | "guidebook") {
+  function choose(which: "ai" | "file" | "example" | "guidebook" | "reply") {
     if (which === "example") void dispatch({ type: "open-example" });
     open(which === "example" ? "file" : which);
   }
@@ -44,12 +50,12 @@ function Session({ startGuide }: { startGuide: boolean }) {
     open(null);
   }
   useEffect(() => {
-    if (!startGuide) return;
+    if (!startGuide && !startReply) return;
     // A refresh after starting a trip should return to the saved itinerary.
     const url = new URL(window.location.href);
     url.searchParams.delete("guide");
     window.history.replaceState(null, "", url);
-  }, [startGuide]);
+  }, [startGuide, startReply]);
   if (state.session.phase === "failed")
     return (
       <main className="boot" role="alert">
@@ -72,12 +78,17 @@ function Session({ startGuide }: { startGuide: boolean }) {
         <Plan
           home={() => showHome(true)}
           startImport={() => choose("file")}
-          startGuidebook={() => choose("guidebook")}
+          startGuidebook={(reply) => choose(reply ? "reply" : "guidebook")}
         />
       )}
       {panel === "ai" && <Guide close={() => open(null)} enter={() => open("file")} />}
       {panel === "file" && <ImportPanel close={close} done={done} />}
-      <Guidebook active={panel === "guidebook"} close={close} done={done} />
+      <Guidebook
+        active={panel === "guidebook" || panel === "reply"}
+        reply={panel === "reply"}
+        close={close}
+        done={done}
+      />
     </>
   );
 }

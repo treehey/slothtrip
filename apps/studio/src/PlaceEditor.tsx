@@ -1,6 +1,8 @@
 import { useState } from "react";
+import { PlaceSearch } from "./maps/PlaceSearch.js";
+import { usable } from "./maps/mercator.js";
 import type { Geo, Place } from "@slothtrip/schema";
-import { lookup, suggestions, creditUrl } from "./maps/atlas.js";
+import { covered, lookup, suggestions, creditUrl } from "./maps/atlas.js";
 import { useStudio } from "./app/useStudio.js";
 import type { PlanData } from "./app/plan.js";
 import { Panel } from "./ui/Panel.js";
@@ -18,7 +20,8 @@ export function AddPlace({
   const { state, dispatch } = useStudio();
   const [name, setName] = useState("");
   const [point, setPoint] = useState(picked);
-  const matches = point ? [] : suggestions(name);
+  const anchor = plan.items.map((s) => s.place?.geo).find(usable);
+  const matches = point || (anchor && !covered(anchor)) ? [] : suggestions(name);
   const [notes, setNotes] = useState("");
   const [error, fail] = useState(false);
   const index = plan.items.findIndex((s) => s.item.id === state.selection.selectedItemId);
@@ -64,7 +67,7 @@ export function AddPlace({
         {point ? (
           <div className="callout">
             <small>
-              {picked === point ? "地图选点" : "杭州西湖 · " + name} · WGS84 · {point.latitude},{" "}
+              {picked === point ? "地图选点" : "参考位置 · " + name} · WGS84 · {point.latitude},{" "}
               {point.longitude}
             </small>
             <button type="button" className="link" onClick={() => setPoint(undefined)}>
@@ -95,6 +98,16 @@ export function AddPlace({
               </a>
             </div>
           )
+        )}
+        {!point && !!name.trim() && (!anchor || matches.length === 0) && (
+          <PlaceSearch
+            term={name}
+            center={anchor}
+            select={(hit) => {
+              setName(hit.name);
+              setPoint(hit.geo);
+            }}
+          />
         )}
         <label>
           想去的理由（可选）
@@ -144,6 +157,8 @@ export function Coordinates({ place }: { place: Place }) {
   const [longitude, lon] = useState(geo?.longitude.toString() ?? "");
   const [crs, system] = useState<Geo["crs"]>(geo?.crs ?? "WGS84");
   const [status, show] = useState("");
+  const [term, search] = useState(place.name);
+  const [found, choose] = useState(false);
   if (geo?.locked)
     return (
       <small>
@@ -199,8 +214,32 @@ export function Coordinates({ place }: { place: Place }) {
           </button>
         </div>
       )}
-      <details className="geo-edit">
+      <details className="geo-edit" onToggle={(e) => choose(e.currentTarget.open)}>
         <summary>{geo ? "核对坐标 · " + (geo.crs ?? "未知") : "补充坐标（可选）"}</summary>
+        {found && (
+          <div className="stack">
+            <label>
+              查找地点
+              <input
+                value={term}
+                onChange={(e) => search(e.target.value)}
+                placeholder="输入中英文地名"
+              />
+            </label>
+            <PlaceSearch
+              term={term}
+              city={place.city}
+              center={usable(geo) ? geo : undefined}
+              select={(hit) => {
+                lat(String(hit.geo.latitude));
+                lon(String(hit.geo.longitude));
+                system("WGS84");
+                show("picked");
+              }}
+            />
+            {status === "picked" && <small role="status">已填入参考坐标，请核对后确认。</small>}
+          </div>
+        )}
         <div className="stack" onChange={() => show("")}>
           <small>
             请按原始坐标系填写。确认后将更新同一地点的所有引用。当日有两处可比坐标即可查看方位。
@@ -245,7 +284,7 @@ export function Coordinates({ place }: { place: Place }) {
           </button>
           {status === "ok" ? (
             <small role="status">坐标已更新</small>
-          ) : status ? (
+          ) : status && status !== "picked" ? (
             <small role="alert">{status}</small>
           ) : null}
         </div>

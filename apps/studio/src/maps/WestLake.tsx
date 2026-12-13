@@ -6,6 +6,9 @@ import { useStudio } from "../app/useStudio.js";
 import { Icon } from "../ui/Icon.js";
 import { atlasUrl, covered, creditUrl, locationAt, position, type Atlas } from "./atlas.js";
 import { arrow, fit, contextLabels, limit, routeLines, viewport, type Camera } from "./layout.js";
+import { WorldSurface, WorldCredit } from "./WorldSurface.js";
+import { usable, mercator, worldBounds, clampWorld, worldView, coordinates } from "./mercator.js";
+import { setWorldEnabled } from "./preference.js";
 import "./map.css";
 
 const Surface = memo(function Surface({ atlas }: { atlas: Atlas }) {
@@ -29,7 +32,8 @@ const Surface = memo(function Surface({ atlas }: { atlas: Atlas }) {
 });
 
 type Props = {
-  atlas: Atlas;
+  atlas?: Atlas;
+  center?: Geo;
   plan: PlanData;
   width: number;
   large: boolean;
@@ -38,18 +42,24 @@ type Props = {
   focus: () => void;
 };
 
-export function WestLake({ atlas, plan, width, large, all, pick, focus }: Props) {
+export function InteractiveMap({ atlas, center, plan, width, large, all, pick, focus }: Props) {
+  const valid = atlas ? covered : usable;
+  const locate = atlas ? position : mercator;
+  const view = atlas ? viewport : worldView;
+  const coordinate = atlas ? locationAt : coordinates;
   const { state, dispatch } = useStudio();
   const selected = state.selection.selectedItemId;
   const [candidates, toggle] = useState(false);
   const [choosing, choose] = useState(false);
+  const [correcting, correct] = useState<string>();
+  const [error, fail] = useState(false);
   const [highlight, preview] = useState<string>();
   const [move, setMove] = useState<{ camera: Camera; selected?: string }>();
   const drag = useRef<{ x: number; y: number; camera: Camera; pointer: number }>(undefined);
   const current = plan.overview.find((d) => d.id === plan.day?.id)!;
   const extras = plan.candidates.flatMap((c) => {
     const geo = plan.places[c.place_id ?? ""]?.geo;
-    return covered(geo) ? [{ id: c.id, name: c.title, point: position(geo) }] : [];
+    return valid(geo) ? [{ id: c.id, name: c.title, point: locate(geo) }] : [];
   });
   const possible = candidates ? extras : [];
   const days = useMemo(() => (all ? plan.overview : [current]), [all, plan.overview, current]);
@@ -63,7 +73,7 @@ export function WestLake({ atlas, plan, width, large, all, pick, focus }: Props)
   const pins = days
     .flatMap((d) =>
       d.route.flatMap((s, i) =>
-        covered(s.geo) ? [{ ...s, index: i, day: d, point: position(s.geo) }] : []
+        valid(s.geo) ? [{ ...s, index: i, day: d, point: locate(s.geo) }] : []
       )
     )
     .sort((a, b) => Number(b.day === current) - Number(a.day === current));
@@ -73,7 +83,11 @@ export function WestLake({ atlas, plan, width, large, all, pick, focus }: Props)
     ...possible.map((c) => c.point)
   ];
   const h = large ? (width < 450 ? 374 : 478) : width < 450 ? 314 : 350;
-  const initial = fit(bounds, width, h);
+  const initial = atlas
+    ? fit(bounds, width, h)
+    : !bounds.length && center
+      ? { center: mercator(center), scale: 2 ** 21 }
+      : worldBounds(bounds, width, h);
   const active = pins.find((p) => p.id === selected);
   const camera =
     move && move.selected === selected
@@ -81,8 +95,9 @@ export function WestLake({ atlas, plan, width, large, all, pick, focus }: Props)
       : move && active
         ? { center: active.point, scale: move.camera.scale }
         : initial;
-  const change = (next: Camera) => setMove({ camera: limit(next), selected });
-  const { project, unproject, transform, scaleWidth, meters } = viewport(camera, width, h);
+  const change = (next: Camera) =>
+    setMove({ camera: atlas ? limit(next) : clampWorld(next), selected });
+  const { project, unproject, transform, scaleWidth, meters } = view(camera, width, h);
   const candidatesOnMap = possible.map((c) => ({ ...c, ...project(c.point) }));
   const points = pins.map((p) => project(p.point));
   const titles = pins.map((p) => p.title);
@@ -99,35 +114,66 @@ export function WestLake({ atlas, plan, width, large, all, pick, focus }: Props)
     if (group) group.push(i);
     else groups.push([i]);
   });
-  const labelsOnMap = contextLabels(
-    project,
-    width,
-    h,
-    [...points, ...candidatesOnMap, ...labels.flatMap((l) => (l ? [l] : []))],
-    titles
-  );
+  const labelsOnMap = atlas
+    ? contextLabels(
+        project,
+        width,
+        h,
+        [...points, ...candidatesOnMap, ...labels.flatMap((l) => (l ? [l] : []))],
+        titles
+      )
+    : [];
   const ready =
     lines.length > 0 &&
     lines.every((l) => l.leg) &&
     days.every((d) => d.route.every((s) => covered(s.geo)));
   const total = lines.reduce((n, l) => n + (l.leg?.meters ?? 0), 0);
   const missing = days.reduce((n, d) => n + d.route.length, 0) - pins.length;
-  const mappable = covered(locationAt(camera.center.x, camera.center.y));
+  const mappable = valid(coordinate(camera.center.x, camera.center.y));
+  const unplaced = current.route.flatMap((s, i) => {
+    const p = plan.items[i]?.place;
+    return p && !s.geo ? [{ id: p.id, title: s.title }] : [];
+  });
+  const editable = plan.items.find((s) => s.item.id === selected)?.place;
+  const target = plan.items.find((s) => s.place?.id === correcting);
+  const correction = target?.place ? { id: target.place.id, title: target.item.title } : undefined;
+  async function finishPick() {
+    const geo = coordinate(camera.center.x, camera.center.y);
+    if (correction) {
+      const result = await dispatch({ type: "confirm-place-match", placeId: correction.id, geo });
+      if (result.status !== "accepted") {
+        fail(true);
+        return;
+      }
+      correct(undefined);
+    } else pick(geo);
+    choose(false);
+    focus();
+    setMove(undefined);
+  }
   const alt = possible.find((c) => c.id === highlight);
   const outline = (path: Point[]) => path.map((p) => p.x + "," + p.y).join(" ");
   const zoom = (factor: number) => change({ ...camera, scale: camera.scale * factor });
   function shift(dx: number, dy: number, start: Camera = camera) {
     change({
       ...start,
-      center: viewport(start, width, h).unproject({ x: width / 2 - dx, y: h / 2 - dy })
+      center: view(start, width, h).unproject({ x: width / 2 - dx, y: h / 2 - dy })
     });
   }
   return (
-    <div className="local-map">
+    <div className={"local-map" + (atlas ? "" : " world-map")}>
       <div className="atlas-view" style={{ height: h }}>
+        {!atlas && (
+          <WorldSurface
+            camera={camera}
+            width={width}
+            height={h}
+            avoid={[...points, ...labels.flatMap((l) => (l ? [l] : []))]}
+          />
+        )}
         <div
           className="map-pan"
-          aria-label="西湖离线地图"
+          aria-label={atlas ? "西湖离线地图" : "全球路线地图"}
           role="group"
           tabIndex={0}
           style={{ touchAction: move || choosing ? "none" : "pan-y" }}
@@ -185,9 +231,11 @@ export function WestLake({ atlas, plan, width, large, all, pick, focus }: Props)
           }}
         >
           <svg aria-hidden="true" width="100%" height={h}>
-            <g transform={transform}>
-              <Surface atlas={atlas} />
-            </g>
+            {atlas && (
+              <g transform={transform}>
+                <Surface atlas={atlas} />
+              </g>
+            )}
             {labelsOnMap.map((l) => (
               <text key={l.name} x={l.x} y={l.y} className={l.water ? "water-name" : ""}>
                 {l.name}
@@ -195,7 +243,7 @@ export function WestLake({ atlas, plan, width, large, all, pick, focus }: Props)
             ))}
             <g transform={transform} fill="none" strokeLinecap="round" strokeLinejoin="round">
               {lines.map(({ from, to, leg, id, active }) => {
-                const coords = leg?.path ?? [from, to];
+                const coords = leg?.path ?? (atlas ? [from, to] : [project(from), project(to)]);
                 const d = outline(coords);
                 const tint = active ? "#106451" : "#7751a4";
                 return (
@@ -226,8 +274,8 @@ export function WestLake({ atlas, plan, width, large, all, pick, focus }: Props)
                 );
               })}
             </g>
-            {lines.map(({ id, leg, active }) => {
-              const point = leg && arrow(leg.path, project);
+            {lines.map(({ id, leg, active, from, to }) => {
+              const point = arrow(leg?.path ?? [from, to], project);
               if (!point) return null;
               return (
                 <path
@@ -316,7 +364,7 @@ export function WestLake({ atlas, plan, width, large, all, pick, focus }: Props)
           <button
             aria-label="放大地图"
             title="放大"
-            disabled={camera.scale >= 1.85}
+            disabled={camera.scale >= (atlas ? 1.85 : 2 ** 26)}
             onClick={() => zoom(1.5)}
           >
             <Icon name="plus" />
@@ -324,7 +372,7 @@ export function WestLake({ atlas, plan, width, large, all, pick, focus }: Props)
           <button
             aria-label="缩小地图"
             title="缩小"
-            disabled={camera.scale <= 0.012}
+            disabled={camera.scale <= (atlas ? 0.012 : 220)}
             onClick={() => zoom(1 / 1.5)}
           >
             −
@@ -333,34 +381,41 @@ export function WestLake({ atlas, plan, width, large, all, pick, focus }: Props)
             <Icon name="focus" />
           </button>
         </div>
-        <span className="map-attribution">
-          <a href={creditUrl} target="_blank" rel="noreferrer">
-            © OpenStreetMap 贡献者
-          </a>{" "}
-          ·{" "}
-          <a href={atlasUrl} download="west-lake.json">
-            ODbL 数据
-          </a>
-        </span>
+        {!atlas ? (
+          <WorldCredit />
+        ) : (
+          <span className="map-attribution">
+            <a href={creditUrl} target="_blank" rel="noreferrer">
+              © OpenStreetMap 贡献者
+            </a>{" "}
+            ·{" "}
+            <a href={atlasUrl} download="west-lake.json">
+              ODbL 数据
+            </a>
+          </span>
+        )}
       </div>
       <div className="map-actions row between">
         {choosing ? (
           <>
-            <small>轻点或拖动地图，把十字移到想去的位置</small>
+            <small>
+              {correction ? "标记「" + correction.title + "」的位置。" : ""}
+              轻点或拖动地图，把十字移到目标位置
+            </small>
+            {error && <small role="alert">无法更新坐标，请重试。</small>}
             <div className="row">
-              <button className="link" onClick={() => choose(false)}>
-                取消
-              </button>
               <button
-                className="primary"
-                disabled={!mappable}
+                className="link"
                 onClick={() => {
                   choose(false);
-                  focus();
-                  pick(locationAt(camera.center.x, camera.center.y));
+                  correct(undefined);
+                  fail(false);
                 }}
               >
-                在这里添加
+                取消
+              </button>
+              <button className="primary" disabled={!mappable} onClick={finishPick}>
+                {correction ? "确认位置" : "在这里添加"}
               </button>
             </div>
           </>
@@ -419,16 +474,51 @@ export function WestLake({ atlas, plan, width, large, all, pick, focus }: Props)
                 <Icon name="pin" size={15} />
                 地图选点
               </button>
+              {editable?.geo && !editable.geo.locked && valid(editable.geo) && (
+                <button
+                  className="link"
+                  onClick={() => {
+                    correct(editable.id);
+                    choose(true);
+                    change({ center: locate(editable.geo!), scale: camera.scale });
+                  }}
+                >
+                  校正位置
+                </button>
+              )}
             </div>
           </>
         )}
       </div>
+      {!choosing && unplaced.length > 0 && (
+        <div className="unplaced">
+          <span>待定位</span>
+          {unplaced.map((p, i) => (
+            <button
+              key={i}
+              onClick={() => {
+                correct(p.id);
+                choose(true);
+                preview(undefined);
+              }}
+            >
+              <Icon name="pin" size={14} />
+              {p.title}
+            </button>
+          ))}
+        </div>
+      )}
       <p className="route-help">
-        杭州西湖 ·{" "}
+        {atlas ? "杭州西湖" : "全球地图"} ·{" "}
         {all ? "绿色为第 " + (plan.overview.indexOf(current) + 1) + " 天，紫色为其他日期。" : ""}
-        实线为步行参考，虚线仅连点。
+        {atlas ? "实线为步行参考，虚线仅连点。" : "虚线表示游览顺序，不代表道路。"}
         {missing > 0 && `${missing} 站未绘制。`}
         {groups.length < pins.length && "重复点按叠放的站号可切换地点。"}
+        {!atlas && (
+          <button className="toggle-tiles" onClick={() => setWorldEnabled(plan.trip.id, false)}>
+            关闭在线底图
+          </button>
+        )}
       </p>
     </div>
   );

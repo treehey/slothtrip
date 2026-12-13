@@ -1,12 +1,17 @@
 import type { PlanData } from "../app/plan.js";
 import type { Point } from "../app/route.js";
 import { covered, position, walk, type Atlas } from "./atlas.js";
+import { usable, mercator } from "./mercator.js";
 
 type Day = PlanData["overview"][number];
-export function routeLines(atlas: Atlas, day: Day) {
+export function routeLines(atlas: Atlas | undefined, day: Day) {
   return day.route.flatMap((stop, i) => {
     const a = day.route[i - 1]?.geo,
       b = stop.geo;
+    if (!atlas)
+      return usable(a) && usable(b)
+        ? [{ id: stop.id, from: mercator(a), to: mercator(b), leg: undefined }]
+        : [];
     if (!covered(a) || !covered(b)) return [];
     const leg = !stop.mode || stop.mode === "walk" ? walk(atlas, a, b) : undefined;
     return [{ id: stop.id, from: position(a), to: position(b), leg }];

@@ -21,8 +21,10 @@ import { Landscape } from "./ui/Landscape.js";
 import { Arrange, DayTarget, DragCard, HistoryButtons, MoveControls } from "./Arrange.js";
 import "./plan.css";
 import { Route } from "./Route.js";
+import { ContinueChat } from "./ContinueChat.js";
 import { studioLink } from "./app/links.js";
 import { collectedNotes } from "./app/demo.js";
+import { notesByCity, sampleReplies } from "./app/cityDemo.js";
 import { AddPlace } from "./PlaceEditor.js";
 import "./route.css";
 
@@ -137,7 +139,7 @@ function Places({ plan }: { plan: PlanData }) {
       <p className="subtle">
         {fitsAtlas(plan.items.map((s) => s.place?.geo))
           ? "点编号或下方站点查看详情，拖动右侧手柄调整路线。"
-          : "离线底图覆盖杭州西湖一带。其他地区有两处同一坐标系的地点即可查看相对方位。点下方站点补充坐标。"}
+          : "全球地图使用 WGS84 坐标。点下方站点可查地名或补坐标，其他坐标系可查看相对方位。"}
       </p>
       {plan.items.map(({ item, place, placeLabel, time }, index) => {
         const pending =
@@ -302,14 +304,20 @@ export function Plan({
 }: {
   home: () => void;
   startImport: () => void;
-  startGuidebook: () => void;
+  startGuidebook: (reply?: boolean) => void;
 }) {
   const { state, dispatch } = useStudio();
   const plan = selectPlan(state);
   const { day, days, items, trip } = plan;
   const demo = state.session.phase === "demo";
+  const example =
+    demo && trip.id === "trip_demo_tokyo"
+      ? "tokyo"
+      : demo && trip.id === "trip_demo_chengdu"
+        ? "chengdu"
+        : undefined;
   const [panel, open] = useState<
-    "budget" | "issues" | "versions" | "export" | "add" | "notes" | null
+    "budget" | "issues" | "versions" | "export" | "add" | "notes" | "chat" | null
   >(null);
   const selected = items.find((s) => s.item.id === state.selection.selectedItemId);
   const isCompact = useSyncExternalStore(subscribeSize, compact);
@@ -451,6 +459,25 @@ export function Plan({
                 </>
               )}
             </p>
+            {demo && (
+              <div className="city-examples">
+                <a href={studioLink("demo")} aria-current={!example ? "page" : undefined}>
+                  杭州
+                </a>
+                <a
+                  href={studioLink("chengdu")}
+                  aria-current={example === "chengdu" ? "page" : undefined}
+                >
+                  成都
+                </a>
+                <a
+                  href={studioLink("tokyo")}
+                  aria-current={example === "tokyo" ? "page" : undefined}
+                >
+                  东京
+                </a>
+              </div>
+            )}
             <nav aria-label="行程日期" onClickCapture={() => setOverview(false)}>
               {days.map((d, i) => (
                 <DayTarget key={d.id} id={d.id} active={d.id === day?.id}>
@@ -494,11 +521,15 @@ export function Plan({
                 看攻略原文
               </button>
             ) : (
-              <button className="link more-guides" onClick={startGuidebook}>
+              <button className="link more-guides" onClick={() => startGuidebook()}>
                 <Icon name="ai" size={16} />
                 整理新攻略
               </button>
             )}
+            <button className="link more-guides chat-again" onClick={() => open("chat")}>
+              <Icon name="copy" size={16} />
+              交给 AI 继续改
+            </button>
           </aside>
           <section
             className={"schedule" + (mapMode ? " map-mode" : "")}
@@ -535,7 +566,7 @@ export function Plan({
             </div>
             {!all && day?.notes && <p className="subtle">{day.notes}</p>}
             <Route
-              key={day?.id + state.selection.mode}
+              key={trip.id + "/" + day?.id + "/" + state.selection.mode}
               all={all}
               setOverview={setOverview}
               plan={plan}
@@ -635,7 +666,9 @@ export function Plan({
                       <h3>从攻略到路线</h3>
                     </div>
                     <p>
-                      这份草图把两天分给了北岸和南岸。点一站，试试用备选替换，看看路线会怎么变。
+                      {example
+                        ? "这是按外部 AI 回复格式手工整理的示例。点地图编号换一站，或者把改好的行程带回 AI 对话。"
+                        : "这份草图把两天分给了北岸和南岸。点一站，试试用备选替换，看看路线会怎么变。"}
                     </p>
                     <button className="link" onClick={() => open("notes")}>
                       查看整理过程 <Icon name="arrow" size={15} />
@@ -654,23 +687,33 @@ export function Plan({
           </aside>
         </main>
       </Arrange>
+      {panel === "chat" && (
+        <ContinueChat demo={demo} close={dismiss} paste={() => startGuidebook(true)} />
+      )}
       {panel === "notes" && (
         <Panel title="从攻略到路线" onClose={dismiss}>
           <p className="subtle">这是手工整理的演示。你的攻略可以由常用的 AI 按同样的方式整理。</p>
           <div className="demo-clips">
-            {collectedNotes.map((note, i) => (
+            {(example ? notesByCity[example] : collectedNotes).map((note, i) => (
               <p key={note}>
                 <b>{["收藏一", "收藏二", "我的偏好"][i]}</b>
                 {note}
               </p>
             ))}
           </div>
-          <div className="callout">
-            <b>先按片区分天</b>
-            <p>
-              第一天逛北岸，第二天逛南岸。西泠印社标为必去，两座博物馆留作备选。示例日期和时段只用于演示。
-            </p>
-          </div>
+          {example ? (
+            <div className="callout sample-reply">
+              <b>可以贴回来的回复示例</b>
+              <p>{sampleReplies[example]}</p>
+            </div>
+          ) : (
+            <div className="callout">
+              <b>先按片区分天</b>
+              <p>
+                第一天逛北岸，第二天逛南岸。西泠印社标为必去，两座博物馆留作备选。示例日期和时段只用于演示。
+              </p>
+            </div>
+          )}
           <div className="actions">
             <button className="primary" onClick={dismiss}>
               回到路线

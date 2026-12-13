@@ -2,6 +2,23 @@ import { describe, expect, it } from "vitest";
 import { compileOutline, runStructuredImport } from "./index.js";
 
 describe("攻略路线", () => {
+  it("understands city changes and Markdown from external assistants", () => {
+    const draft = compileOutline(
+      "**标题：关西三日**\n城市：京都\n- **Day 1**：*清水寺 → 八坂神社【傍晚】\n城市：大阪\nD2：大阪城公园 -> 道顿堀\n备选：心斋桥",
+      "2027-05-01"
+    );
+    if (!draft.ok) throw new Error(draft.error);
+    expect(draft.document.places.map((p) => p.city)).toEqual([
+      "京都",
+      "京都",
+      "大阪",
+      "大阪",
+      "大阪"
+    ]);
+    expect(draft.document.days[0]?.items[0]?.priority).toBe("must");
+    expect(draft.document.days[0]?.items[1]?.notes).toBe("傍晚");
+    expect(compileOutline("城市：\n第1天：甲", "2027-05-01").ok).toBe(false);
+  });
   it("retains explicitly labelled coordinates without confirming them or guessing a CRS", () => {
     const r = compileOutline(
       "第1天：*甲 @GCJ02(30.1,120.3)【慢走】 → 乙 @WGS84(-10,0)",

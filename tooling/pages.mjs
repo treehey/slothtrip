@@ -26,7 +26,7 @@ for (const file of readdirSync(site, { recursive: true, withFileTypes: true })) 
   if (file.isDirectory() && relative === "assets") continue;
   if (
     !file.isFile() ||
-    !/^(?:index\.html|sloth\.svg|\.nojekyll|assets\/(?:[a-zA-Z0-9_-]+\.(?:js|css)|west-lake-[a-zA-Z0-9_-]+\.json))$/u.test(
+    !/^(?:index\.html|sloth\.svg|\.nojekyll|assets\/(?:[a-zA-Z0-9_-]+\.(?:js|css)|west-lake-[a-zA-Z0-9_-]+\.json|world-places-[a-zA-Z0-9_-]+\.bin|credits-[a-zA-Z0-9_-]+\.txt))$/u.test(
       relative
     )
   ) {
@@ -41,6 +41,8 @@ const names = entries.map((file) => file.relative);
 const linked = [...index.matchAll(/(?:href|src)="([^"]+)"/gu)].map((m) => m[1]);
 if (
   !names.includes(".nojekyll") ||
+  !names.some((n) => n.startsWith("assets/credits-") && n.endsWith(".txt")) ||
+  !names.some((n) => n.startsWith("assets/world-places-") && n.endsWith(".bin")) ||
   !names.some((name) => name.startsWith("assets/west-lake-") && name.endsWith(".json")) ||
   !linked.some((n) => n.endsWith(".js")) ||
   !linked.some((n) => n.endsWith(".css")) ||
