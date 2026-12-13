@@ -86,3 +86,35 @@ Verified the application tree at `32ec28b` with Node 22.18.0 and pnpm 10.20.0.
 - Chrome 158 on the public site loaded six walk segments, selected a south-shore stop from the overview, swapped the second north-shore stop for the museum and reset the demo. In an isolated personal workspace it extracted four local names, previewed them, saved, restored on refresh and exported four WGS84 locations. No third-party page requests occurred during that session. `pwsh -NoProfile -File tooling/package-studio.ps1` packaged eleven files verified against the local launcher and project server. Chrome on port 5189 also opened the map and selected a stop.
 
 No outstanding failures in these checks. Reference paths were generated from a static graph and have not been field tested. Phone checks used emulated viewport widths. Actual external AI replies, physical touch, coverage outside the region and full M5 acceptance remain open. The next product test should use a real guide outside Hangzhou to measure how many locations can be confirmed before extending the data coverage.
+
+## External AI handoff and world maps · 2026-12-13
+
+The working directory was `D:\GitHub\tripspec` on `rescue/studio`. Local source commits `97052a5` and `b07d4f0` implement the [guide handoff](https://treehey.github.io/slothtrip/?guide=1), [reply preview](https://treehey.github.io/slothtrip/?guide=reply), [Chengdu](https://treehey.github.io/slothtrip/?demo=chengdu) and [Tokyo](https://treehey.github.io/slothtrip/?demo=tokyo) demos. Guide interpretation stays with the user's external AI. The browser builds a prompt and parses a day-by-day reply. No embedded AI model, model API, automatic clipboard read or chat access is involved.
+
+The optional world layer is a post-P0 addition. Previews offer a checked map option that can be cleared before loading. When enabled it requests OpenFreeMap metadata and visible tiles without the referrer, itinerary text or place names. Tile numbers reveal a region. Demo sessions use memory. A personal trip's choice is scoped to that trip and tab. Name lookup uses a same-origin compressed gazetteer. Unknown stops stay in the itinerary, with options to search, mark a point or request external review. World-map lines convey order only. The local West Lake layer retains its separate walking references.
+
+### Verification at `b07d4f0`
+
+- Node 22.18.0 and pnpm 10.20.0. `pnpm check` passed formatting, lint, type checks and 255 Vitest tests in 27 files. `pnpm build` and `pnpm test:e2e --reporter=dot` passed all 26 Chromium flows. Isolated tests covered offline tiles, opt-out, missing gazetteer, explicit coordinate systems, a day without known positions, place correction, date retention, editing, storage, revision cancellation and clipboard filtering. Early tests reproduced a reset departure date, missing city view, unrelated Hangzhou label and a truncated 金阁寺 alias. All four regression cases passed after correction.
+- `ruff check tooling/build-gazetteer.py` passed. With the four SHA-256 checked inputs and the versions documented in the README, `python tooling/build-gazetteer.py <scratch>` produced 118,833 records and 251,453 distinct spellings. A separate rebuild reproduced the 3,565,338 byte file with SHA-256 `01f51ec673b07911da1d55adbdc63c61e7271147ad18d9b5bd57c884c5c53dce`.
+- `pnpm run publish:pages` passed 10 project-path checks and only fast-forwarded `gh-pages`. The initial deployment `f6f0fbc` was followed by [the verified deployment](https://github.com/treehey/slothtrip/actions/runs/49093804344) at `e53e0b9`, static tree `8f20bac698a83e01abc885fda02dc2c26023355b`. Remote `main` stayed at `ba9e57d`. No source branch or drafts were published. The 12 Pages ZIP entries matched the build. Home, the six demo and guide URLs, and every served asset matched the ZIP over HTTP. The 14 files from `pwsh -NoProfile -File tooling/package-studio.ps1` matched the launcher files or project server on port 5189.
+- Chrome 158 on Pages displayed 6/6 stops in each city demo, six reference legs at West Lake, and no horizontal overflow at 320, 390, 768, 1024 and 1440 CSS pixels. In isolated `e2e-m4-` storage, a controlled external reply previewed seven Chengdu places. Reordering, saving, reloading, copying the edited outline and cancelling a new Tokyo/Kyoto preview preserved the original trip. Clipboard text matched the preview after Windows newline normalization. Only OpenFreeMap received cross-origin requests during this flow. At 390 CSS pixels the Kyoto case also verified that the opt-in review list included an unknown restaurant and omitted its note and coordinates.
+
+### Coverage spot check
+
+In the reply form, turn off tiles, enter each city as `城市：<name>` and put its five names on one `第1天：` line. Check the coordinate count in preview, then return to editing. All names are controlled inputs. The count rose from 45 to 47 out of 50 after expanding building names and Japanese labels. This measures presence of coordinates on this specific sample. It does not establish accuracy or general coverage.
+
+```text
+上海  外滩 → 豫园 → 东方明珠 → 上海博物馆 → 武康大楼
+北京  故宫博物院 → 天安门广场 → 景山公园 → 北海公园 → 颐和园
+广州  陈家祠 → 沙面 → 永庆坊 → 广州塔 → 白云山
+重庆  解放碑 → 洪崖洞 → 长江索道 → 磁器口古镇 → 李子坝站
+大理  大理古城 → 崇圣寺三塔 → 洱海 → 双廊 → 喜洲古镇
+南京  夫子庙 → 中山陵 → 明孝陵 → 南京博物院 → 鸡鸣寺
+厦门  鼓浪屿 → 菽庄花园 → 日光岩 → 南普陀寺 → 厦门大学
+西安  大雁塔 → 陕西历史博物馆 → 大唐不夜城 → 西安城墙 → 兵马俑
+巴黎  卢浮宫 → 巴黎圣母院 → 埃菲尔铁塔 → 凯旋门 → 奥赛博物馆
+京都  清水寺 → 二年坂 → 八坂神社 → 伏见稻荷大社 → 金阁寺
+```
+
+白云山 had competing reference points in Guangzhou. 喜洲古镇 and 日光岩 were absent as typed. All three remained editable and unplaced. No open test failures. Physical touch, real-world pin accuracy, external AI behavior and full M5 acceptance remain unverified. Next, compare a user-supplied guide and a real external reply with the imported stops, paying particular attention to branches of the same business and cross-city days.
