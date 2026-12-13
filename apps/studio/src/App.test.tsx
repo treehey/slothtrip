@@ -3,11 +3,12 @@ import { describe, expect, it, afterEach } from "vitest";
 import { App } from "./App.js";
 describe("SlothTrip entry", () => {
   afterEach(cleanup);
-  it("presents three paths and the storage boundary", async () => {
+  it("presents an interactive demo, three import paths and the storage boundary", async () => {
     render(<App />);
     expect(await screen.findByText("SlothTrip Studio")).toBeInTheDocument();
     expect(screen.getByText("TripSpec 1.1.0", { exact: false })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /打开示例/ })).toBeEnabled();
+    expect(screen.getByRole("link", { name: /互动 Demo/ })).toHaveAttribute("href", "./?demo=1");
     expect(screen.getByRole("button", { name: /导入已有行程/ })).toBeEnabled();
     expect(screen.getByText(/仅在内存中/)).toBeVisible();
   });

@@ -12,6 +12,8 @@
     "dev": "pnpm --filter @slothtrip/studio dev",
     "start": "pnpm --filter @slothtrip/studio build && node tooling/serve-studio.mjs --project",
     "package:local": "pnpm --filter @slothtrip/studio build && pwsh -NoProfile -File tooling/package-studio.ps1",
+    "package:pages": "pnpm --filter @slothtrip/studio build && node tooling/pages.mjs",
+    "publish:pages": "pnpm package:pages && pnpm exec playwright test pages.spec.ts && node tooling/pages.mjs --publish",
     "build": "pnpm -r --if-present build",
     "lint": "eslint . --max-warnings=0",
     "format:check": "prettier --check \"apps/**/*.{css,html,json,ts,tsx}\" \"packages/**/*.{json,ts}\" \"tooling/**/*.ts\" \"*.{json,mjs,yaml,yml}\" \".github/workflows/**/*.yml\"",

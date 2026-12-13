@@ -19,6 +19,8 @@ import { Landscape } from "./ui/Landscape.js";
 import { Arrange, DayTarget, DragCard, HistoryButtons, MoveControls } from "./Arrange.js";
 import "./plan.css";
 import { Route } from "./Route.js";
+import { studioLink } from "./app/links.js";
+import { collectedNotes } from "./app/demo.js";
 import { AddPlace } from "./PlaceEditor.js";
 import "./route.css";
 
@@ -105,6 +107,9 @@ function TimelineStop({
             <small>
               {[
                 item.type === "other" && stop.place ? item.notes || "地点" : stop.type,
+                item.type !== "other" && !price && item.notes?.length && item.notes.length < 50
+                  ? item.notes
+                  : null,
                 price
                   ? money(price.money.amount, price.money.currency) +
                     " / " +
@@ -287,7 +292,10 @@ export function Plan({
   const { state, dispatch } = useStudio();
   const plan = selectPlan(state);
   const { day, days, items, trip } = plan;
-  const [panel, open] = useState<"budget" | "issues" | "versions" | "export" | "add" | null>(null);
+  const demo = state.session.phase === "demo";
+  const [panel, open] = useState<
+    "budget" | "issues" | "versions" | "export" | "add" | "notes" | null
+  >(null);
   const selected = items.find((s) => s.item.id === state.selection.selectedItemId);
   const isCompact = useSyncExternalStore(subscribeSize, compact);
   const [extendFailed, showExtendError] = useState(false);
@@ -304,14 +312,27 @@ export function Plan({
     <div
       className={
         "studio" +
+        (demo ? " demo" : "") +
         (!Object.keys(plan.total.byCurrency).length && !trip.budget_target ? " outline-plan" : "")
       }
     >
       <header className="toolbar">
-        <button className="back-home" aria-label="回到首页" onClick={home}>
-          <Brand />
-        </button>
-        <SaveStatus />
+        {demo ? (
+          <a className="back-home" href={studioLink("home")} aria-label="回到首页">
+            <Brand />
+          </a>
+        ) : (
+          <button className="back-home" aria-label="回到首页" onClick={home}>
+            <Brand />
+          </button>
+        )}
+        {demo ? (
+          <span className="demo-flag">
+            <b>互动演示</b> 刷新重置
+          </span>
+        ) : (
+          <SaveStatus />
+        )}
         <div className="modes" role="group" aria-label="切换视图">
           <button
             aria-pressed={state.selection.mode === "plan"}
@@ -330,22 +351,40 @@ export function Plan({
         </div>
         <div className="row controls">
           <HistoryButtons />
-          <button
-            className="plain"
-            onClick={() => open("versions")}
-            title="历史版本"
-            aria-label="历史版本"
-          >
-            <Icon name="history" />
-          </button>
-          <button className="secondary" onClick={startImport}>
-            <Icon name="import" />
-            导入
-          </button>
-          <button className="primary" onClick={() => open("export")}>
+          {demo ? (
+            <button
+              className="plain"
+              title="重置演示"
+              aria-label="重置演示"
+              onClick={() => window.location.reload()}
+            >
+              <Icon name="reset" />
+            </button>
+          ) : (
+            <>
+              <button
+                className="plain"
+                onClick={() => open("versions")}
+                title="历史版本"
+                aria-label="历史版本"
+              >
+                <Icon name="history" />
+              </button>
+              <button className="secondary" onClick={startImport}>
+                <Icon name="import" />
+                导入
+              </button>
+            </>
+          )}
+          <button className={demo ? "secondary" : "primary"} onClick={() => open("export")}>
             <Icon name="export" />
-            导出 JSON
+            {demo ? "导出" : "导出 JSON"}
           </button>
+          {demo && (
+            <a className="primary" href={studioLink("guide")}>
+              开始规划 <Icon name="arrow" size={16} />
+            </a>
+          )}
         </div>
       </header>
       <Arrange plan={plan}>
@@ -403,10 +442,17 @@ export function Plan({
               <Icon name="alert" />
               行程检查<span>{errors ? errors + " 项待确认" : plan.issues.length + " 条提醒"}</span>
             </button>
-            <button className="link more-guides" onClick={startGuidebook}>
-              <Icon name="ai" size={16} />
-              整理新攻略
-            </button>
+            {demo ? (
+              <button className="link more-guides" onClick={() => open("notes")}>
+                <Icon name="book" size={16} />
+                看攻略原文
+              </button>
+            ) : (
+              <button className="link more-guides" onClick={startGuidebook}>
+                <Icon name="ai" size={16} />
+                整理新攻略
+              </button>
+            )}
           </aside>
           <section className="schedule" aria-label="日程">
             <div className="row between day-heading">
@@ -429,7 +475,7 @@ export function Plan({
               <Places plan={plan} />
             ) : (
               <>
-                <Route key={day?.id} plan={plan} />
+                <Route key={day?.id} plan={plan} preferGeo={demo} />
                 <ol className="timeline" aria-label="当天安排">
                   {items.map((stop, i) => (
                     <TimelineStop
@@ -504,6 +550,20 @@ export function Plan({
                     </article>
                   ))}
                 </section>
+                {demo && (
+                  <section className="demo-tip">
+                    <div className="row">
+                      <Icon name="book" size={19} />
+                      <h3>从攻略到路线</h3>
+                    </div>
+                    <p>
+                      这份草图把两天分给了北岸和南岸。点一站，试试用备选替换，看看路线会怎么变。
+                    </p>
+                    <button className="link" onClick={() => open("notes")}>
+                      查看整理过程 <Icon name="arrow" size={15} />
+                    </button>
+                  </section>
+                )}
                 <BudgetOverview plan={plan} open={() => open("budget")} />
                 {trip.summary && (
                   <section className="about">
@@ -516,6 +576,34 @@ export function Plan({
           </aside>
         </main>
       </Arrange>
+      {panel === "notes" && (
+        <Panel title="从攻略到路线" onClose={dismiss}>
+          <p className="subtle">这是手工整理的演示。你的攻略可以由常用的 AI 按同样的方式整理。</p>
+          <div className="demo-clips">
+            {collectedNotes.map((note, i) => (
+              <p key={note}>
+                <b>{["收藏一", "收藏二", "我的偏好"][i]}</b>
+                {note}
+              </p>
+            ))}
+          </div>
+          <div className="callout">
+            <b>先按片区分天</b>
+            <p>
+              第一天逛北岸，第二天逛南岸。西泠印社标为必去，两座博物馆留作备选。示例日期和时段只用于演示。
+            </p>
+          </div>
+          <div className="actions">
+            <button className="primary" onClick={dismiss}>
+              回到路线
+            </button>
+            <a className="secondary" href={studioLink("guide")}>
+              整理我的攻略
+            </a>
+          </div>
+          <small>演示里的修改只留在当前页面。想保留这次调整，可以先导出 JSON，再回首页导入。</small>
+        </Panel>
+      )}
       {panel === "add" && <AddPlace plan={plan} close={dismiss} />}
       {selected && isCompact && !panel && (
         <Panel title="项目详情" onClose={closeDetails}>

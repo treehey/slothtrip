@@ -8,10 +8,230 @@
   justify-content: center;
   min-height: 36px;
 }
-.cover .example-link {
-  margin: 9px 0 0 4px;
+.cover-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin-top: 27px;
+}
+.cover .cover-actions .primary {
+  margin-top: 0;
+}
+.demo-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 14px;
-  gap: 3px;
+  font-weight: 650;
+  background: #fffcf1ed;
+  border: 1px solid #b9c3ac;
+  padding: 10px 14px;
+  border-radius: 10px;
+  min-height: 47px;
+  text-decoration: none;
+}
+.demo-entry:hover {
+  background: white;
+  border-color: var(--accent);
+}
+.demo-entry svg {
+  fill: currentColor;
+  stroke-width: 1;
+}
+.start-grid .tile.blue {
+  background: #e1eef2;
+  color: #346883;
+}
+.demo-flag {
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #68796f;
+  white-space: nowrap;
+}
+.demo-flag b {
+  background: #f7ebcf;
+  color: #894c18;
+  border-radius: 7px;
+  padding: 5px 8px;
+}
+.demo .toolbar a,
+.panel .actions a {
+  text-decoration: none;
+  font-weight: 600;
+}
+.demo .controls {
+  white-space: nowrap;
+}
+.demo-tip {
+  font-size: 14px;
+}
+.demo-tip p {
+  margin: 10px 0;
+  color: #475d50;
+  line-height: 1.8;
+}
+.demo-clips {
+  display: grid;
+  gap: 12px;
+}
+.demo-clips p {
+  border-left: 3px solid #d2b579;
+  padding: 3px 0 3px 14px;
+  font-size: 14px;
+}
+.demo-clips b {
+  display: block;
+  color: var(--accent);
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+.geo-label {
+  display: block;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font:
+    600 13px/1.4 "Microsoft YaHei UI",
+    "PingFang SC",
+    system-ui,
+    sans-serif;
+  white-space: nowrap;
+  color: #174933;
+  background: #fffffbe8;
+  border-radius: 6px;
+  padding: 3px 7px;
+  box-shadow: 0 1px 4px #194f3518;
+}
+.geo-node[aria-pressed="true"] .geo-label,
+.geo-node:hover .geo-label {
+  background: #175641;
+  color: white;
+}
+.route-bar .direct-km {
+  color: #456759;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.direct-km b {
+  color: #174f3f;
+  font-size: 15px;
+}
+@media (min-width: 961px) {
+  .landing .start-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .landing .entry {
+    padding: 22px 18px;
+    gap: 12px;
+  }
+  .landing .entry small {
+    font-size: 13px;
+  }
+  .landing .entry b {
+    font-size: 17px;
+  }
+}
+@media (min-width: 701px) and (max-width: 960px) {
+  .landing .start-grid .entry:first-child {
+    grid-column: 1/-1;
+  }
+  .cover-actions {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 9px;
+  }
+}
+@media (max-width: 1080px) {
+  .demo .toolbar {
+    gap: 10px;
+  }
+  .demo .controls {
+    gap: 4px;
+  }
+  .demo .controls .secondary,
+  .demo .controls .primary {
+    padding-inline: 9px;
+  }
+}
+@media (min-width: 761px) and (max-width: 930px) {
+  .demo .toolbar .brand {
+    font-size: 20px;
+  }
+  .demo .toolbar .brand svg {
+    width: 32px;
+  }
+  .demo .toolbar .controls a svg,
+  .demo .toolbar .controls .secondary svg,
+  .demo .modes svg {
+    display: none;
+  }
+  .demo .toolbar {
+    padding-inline: 14px;
+    gap: 6px;
+  }
+  .demo .demo-flag {
+    font-size: 11px;
+    gap: 3px;
+    flex-direction: column;
+  }
+  .demo .history-controls {
+    padding-right: 2px;
+  }
+}
+@media (max-width: 760px) {
+  .demo-flag {
+    justify-self: end;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .demo .controls .primary svg,
+  .demo .controls .secondary svg {
+    display: none;
+  }
+  .demo .controls .primary,
+  .demo .controls .secondary {
+    gap: 4px;
+    min-height: 33px;
+  }
+  .route-bar:has(.direct-km) {
+    flex-wrap: wrap;
+    gap: 4px 14px;
+  }
+  .route-bar .direct-km {
+    margin-left: auto;
+  }
+  .direct-km b {
+    font-size: 13px;
+  }
+}
+@media (max-width: 700px) {
+  .cover-actions {
+    gap: 9px;
+    margin-top: 17px;
+  }
+  .cover .cover-actions .primary,
+  .demo-entry {
+    font-size: 13px;
+    gap: 6px;
+    padding: 9px 12px;
+    min-height: 42px;
+  }
+}
+@media (max-width: 380px) {
+  .cover-actions {
+    gap: 6px;
+  }
+  .cover .cover-actions .primary,
+  .demo-entry {
+    padding: 8px 9px;
+    gap: 4px;
+  }
+  .cover .cover-actions .primary svg {
+    display: none;
+  }
 }
 .preview-days {
   font-size: 14px;
@@ -394,10 +614,6 @@
   }
   .route {
     margin-top: 12px;
-  }
-  .cover .example-link {
-    margin: 6px 0 0 2px;
-    font-size: 13px;
   }
 }
 @media (max-width: 380px) {

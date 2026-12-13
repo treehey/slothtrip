@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
 export default defineConfig({
+  // The same build runs on localhost, a project subpath or a custom Pages domain.
+  base: "./",
   plugins: [react(), tailwindcss()],
   build: {
     rollupOptions: {

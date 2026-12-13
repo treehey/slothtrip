@@ -1,7 +1,7 @@
 import { useRef, useState, useLayoutEffect } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/react";
 import type { PlanData, Stop } from "./app/plan.js";
-import { orderLayout, projectRoute, type Point } from "./app/route.js";
+import { orderLayout, projectRoute, labelPositions, type Point } from "./app/route.js";
 import { useStudio } from "./app/useStudio.js";
 import { Icon } from "./ui/Icon.js";
 
@@ -71,11 +71,10 @@ function OrderNode({
   );
 }
 
-const chartHeight = 232;
-export function Route({ plan }: { plan: PlanData }) {
+export function Route({ plan, preferGeo = false }: { plan: PlanData; preferGeo?: boolean }) {
   const { state, dispatch } = useStudio();
   const selected = state.selection.selectedItemId;
-  const [mode, show] = useState<"order" | "geo" | "all">("order");
+  const [mode, show] = useState<"order" | "geo" | "all">(preferGeo ? "geo" : "order");
   const [width, setWidth] = useState(400);
   const container = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -89,15 +88,25 @@ export function Route({ plan }: { plan: PlanData }) {
   }, []);
   const { items } = plan;
   const layout = orderLayout(items.length, width);
-  const projection = projectRoute(
-    items.map((s) => s.place?.geo),
-    width,
-    chartHeight
-  );
+  const locations = items.map((s) => s.place?.geo);
+  const compactChart = projectRoute(locations, width, 250);
+  const expand = compactChart && compactChart.groups.length < compactChart.count;
+  const chartHeight = expand ? 310 : 250;
+  const projection = expand ? projectRoute(locations, width, chartHeight) : compactChart;
   const geo = mode === "geo" ? projection : undefined;
   const points = geo?.points ?? layout.points;
   const height = geo ? chartHeight : layout.height;
   const current = mode === "all" ? "all" : geo ? "geo" : "order";
+  const labels =
+    geo && geo.groups.length === items.length
+      ? labelPositions(
+          points,
+          items.map((s) => s.item.title),
+          width,
+          chartHeight
+        )
+      : [];
+  const needsKey = labels.length !== items.length || labels.some((p) => !p);
   return (
     <section className="route" aria-label="路线图" ref={container}>
       <div className="route-bar row between">
@@ -116,7 +125,13 @@ export function Route({ plan }: { plan: PlanData }) {
             </button>
           )}
         </div>
-        <Icon name="route" size={20} />
+        {geo?.km !== undefined ? (
+          <span className="direct-km">
+            直线合计约 <b>{geo.km.toFixed(1)} km</b>
+          </span>
+        ) : (
+          <Icon name="route" size={20} />
+        )}
       </div>
       {mode === "all" ? (
         <div className="route-overview">
@@ -153,6 +168,7 @@ export function Route({ plan }: { plan: PlanData }) {
                   {geo.groups.map(({ point, indices }) => {
                     const focused = indices.find((i) => items[i]?.item.id === selected);
                     const index = focused ?? indices[0]!;
+                    const namePosition = labels[index];
                     const next =
                       focused === undefined
                         ? index
@@ -163,7 +179,10 @@ export function Route({ plan }: { plan: PlanData }) {
                     return (
                       <button
                         key={indices[0]}
-                        className="route-dot geo-node"
+                        className={
+                          "route-dot geo-node" +
+                          (items[index]?.item.priority === "must" ? " favorite" : "")
+                        }
                         title={label}
                         aria-label={label}
                         aria-pressed={focused !== undefined}
@@ -173,6 +192,18 @@ export function Route({ plan }: { plan: PlanData }) {
                         }
                       >
                         {index + 1}
+                        {namePosition && (
+                          <span
+                            aria-hidden="true"
+                            className="geo-label"
+                            style={{
+                              left: 14 + namePosition.x - point.x,
+                              top: 14 + namePosition.y - point.y
+                            }}
+                          >
+                            {items[index]!.item.title}
+                          </span>
+                        )}
                         {indices.length > 1 && <sup>+{indices.length - 1}</sup>}
                       </button>
                     );
@@ -191,7 +222,7 @@ export function Route({ plan }: { plan: PlanData }) {
               )}
             </div>
           </div>
-          {geo && (
+          {geo && needsKey && (
             <div className="geo-key">
               {items.map((s, i) => (
                 <button
@@ -207,7 +238,9 @@ export function Route({ plan }: { plan: PlanData }) {
           )}
           <p className="route-help">
             {geo
-              ? `${geo.crs} · ${geo.count}/${items.length} 站有可比坐标，仅连相邻站的直线，实际道路请另行核对。`
+              ? geo.count === items.length
+                ? "按坐标直线连点，不代表道路。拖动下方日程可调整路线。"
+                : `${geo.crs} · ${geo.count}/${items.length} 站有可比坐标，仅连相邻站的直线，实际道路请另行核对。`
               : items.length
                 ? "拖动站号排序，点站名编辑。示意线不代表距离。"
                 : "先加一个想去的地方，或从备选中挑选。"}

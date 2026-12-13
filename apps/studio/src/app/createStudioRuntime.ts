@@ -20,9 +20,11 @@ import {
   type StudioState
 } from "./contracts.js";
 import { edit } from "./edit.js";
+import { demoTrip } from "./demo.js";
 import { browserDownload, prepareDownload, type Download } from "./download.js";
 
 export interface RuntimeOptions {
+  demo?: boolean;
   storage?: StorageFactoryOptions;
   download?: Download;
   delayMs?: number;
@@ -60,8 +62,8 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
   let busy = false;
   const patch = (changes: Partial<StudioState>) => {
     if (disposed) return;
-    if (backend?.kind === "memory") {
-      changes.session = { phase: "degraded" };
+    if (backend?.kind === "memory" && changes.session?.phase !== "failed") {
+      changes.session = { phase: options.demo ? "demo" : "degraded" };
       const persistence = changes.persistence ?? state().persistence;
       if (persistence.status === "saved")
         changes.persistence = { ...persistence, status: "unsaved" };
@@ -87,7 +89,8 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
   }
   async function bootstrap() {
     try {
-      backend = await createStorage(options.storage);
+      // An interactive demo must never open the personal database, even briefly.
+      backend = await createStorage(options.demo ? { forceMemory: true } : options.storage);
       if (disposed) {
         backend.repositories.close();
         return rejected("closed");
@@ -106,6 +109,32 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
       // Run M3 expiry once per session instead of retaining abandoned previews forever.
       await backend.repositories.cleanup();
       if (disposed) return rejected("closed");
+      if (options.demo) {
+        const result = await preview({
+          fileName: "west-lake-demo.json",
+          bytes: new TextEncoder().encode(JSON.stringify(demoTrip))
+        });
+        const p = state().import.preview;
+        if (
+          result.status === "accepted" &&
+          p &&
+          p.status !== "blocked" &&
+          !p.repairs.length &&
+          !p.summary.errorCount
+        ) {
+          const opened = await execute({
+            type: "confirm-import",
+            decision: {
+              previewId: p.id,
+              acceptedRepairIds: [],
+              confirmedIssueIds: p.issues.filter((i) => i.status === "open").map((i) => i.id)
+            }
+          });
+          if (opened.status === "accepted") return opened;
+        }
+        patch({ session: { phase: "failed" } });
+        return rejected("demo");
+      }
       let recent = await backend.repositories.workspaces.getMostRecent();
       if (!recent.ok && backend.kind === "memory")
         recent = await backend.repositories.workspaces.getMostRecent();

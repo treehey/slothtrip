@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { StudioRuntimeProvider } from "./app/StudioRuntimeProvider.js";
 import { useStudio } from "./app/useStudio.js";
 import { M3PersistenceProbe } from "./M3PersistenceProbe.js";
@@ -8,24 +8,28 @@ import { Guidebook } from "./Guidebook.js";
 
 export function App() {
   const params = new URLSearchParams(window.location.search);
+  const demo = params.get("demo") === "1";
   const databaseName = params.get("studio-test");
-  const options =
-    databaseName && /^e2e-m4-[a-z0-9-]{1,64}$/.test(databaseName)
+  const options = demo
+    ? { demo: true }
+    : databaseName && /^e2e-m4-[a-z0-9-]{1,64}$/.test(databaseName)
       ? { storage: { databaseName } }
       : undefined;
   const probe = params.get("m3-persistence-probe");
-  if (probe?.startsWith("e2e-m3-")) return <M3PersistenceProbe databaseName={probe} />;
+  if (!demo && probe?.startsWith("e2e-m3-")) return <M3PersistenceProbe databaseName={probe} />;
   return (
     <StudioRuntimeProvider options={options}>
-      <Session />
+      <Session startGuide={!demo && params.get("guide") === "1"} />
     </StudioRuntimeProvider>
   );
 }
 
-function Session() {
+function Session({ startGuide }: { startGuide: boolean }) {
   const { state, dispatch } = useStudio();
   const [home, showHome] = useState(false);
-  const [panel, open] = useState<"ai" | "file" | "guidebook" | null>(null);
+  const [panel, open] = useState<"ai" | "file" | "guidebook" | null>(
+    startGuide ? "guidebook" : null
+  );
   const record = state.workspace.record;
   function choose(which: "ai" | "file" | "example" | "guidebook") {
     if (which === "example") void dispatch({ type: "open-example" });
@@ -39,6 +43,13 @@ function Session() {
     showHome(false);
     open(null);
   }
+  useEffect(() => {
+    if (!startGuide) return;
+    // A refresh after starting a trip should return to the saved itinerary.
+    const url = new URL(window.location.href);
+    url.searchParams.delete("guide");
+    window.history.replaceState(null, "", url);
+  }, [startGuide]);
   if (state.session.phase === "failed")
     return (
       <main className="boot" role="alert">

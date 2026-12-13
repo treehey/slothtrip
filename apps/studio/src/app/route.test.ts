@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { projectRoute, orderLayout } from "./route.js";
+import { projectRoute, orderLayout, labelPositions } from "./route.js";
 const geo = (latitude: number, longitude: number) => ({
   latitude,
   longitude,
@@ -12,6 +12,7 @@ it("retains gaps and only projects comparable coordinates north up", () => {
     240
   )!;
   expect(route.count).toBe(3);
+  expect(route.km).toBeUndefined();
   expect(route.points[1]).toBeUndefined();
   expect(route.points[2]).toBeUndefined();
   expect(route.points[3]!.y).toBeLessThan(route.points[0]!.y);
@@ -37,6 +38,15 @@ it("keeps the nearest longitude interval across the date line", () => {
   const r = projectRoute([geo(2, 179), geo(2, -179)], 400, 240)!;
   expect(r.points[0]!.x).toBeLessThan(r.points[1]!.x);
   expect(r.points[0]!.y).toBe(120);
+  expect(r.km).toBeCloseTo(222.3, 0);
+});
+it("keeps labels within the panel, hiding duplicates or long titles without moving their pins", () => {
+  const points = [{ x: 46, y: 145 }, { x: 52, y: 145 }, undefined, { x: 190, y: 62 }];
+  const result = labelPositions(points, ["起点", "第二次", "无坐标", "长".repeat(28)], 285, 230);
+  expect(result[0]?.x).toBe(46);
+  expect(result[2]).toBeUndefined();
+  expect(result[3]).toBeUndefined();
+  expect(points[1]).toEqual({ x: 52, y: 145 });
 });
 it("wraps long routes within the mobile canvas in either direction", () => {
   for (const width of [280, 480, 640]) {

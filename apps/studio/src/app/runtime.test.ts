@@ -25,6 +25,35 @@ const title = (s: StudioRuntime) =>
   s.getState().workspace.record?.domain.itemsById[rename.itemId]?.title;
 
 describe("local Studio runtime", () => {
+  it("starts an editable demo without reading or replacing a saved trip, even with a shared database name", async () => {
+    const storage = { databaseName: "e2e-m4-" + crypto.randomUUID() };
+    const personal = createStudioRuntime({ storage });
+    await personal.start();
+    await personal.dispatch(await example(personal));
+    await personal.dispatch(rename);
+    await personal.dispatch({ type: "flush" });
+    personal.dispose();
+    const download = vi.fn();
+    const demo = createStudioRuntime({ demo: true, storage, download });
+    try {
+      expect((await demo.start()).status).toBe("accepted");
+      const initial = demo.getState();
+      expect(initial.session.phase).toBe("demo");
+      expect(initial.workspace.record?.domain.trip.title).toContain("西湖");
+      expect(initial.persistence.snapshots).toHaveLength(0);
+      await demo.dispatch({ type: "append-day" });
+      expect(demo.getState().workspace.record?.domain.dayOrder).toHaveLength(3);
+      expect((await demo.dispatch({ type: "export-json" })).status).toBe("accepted");
+      expect(download).toHaveBeenCalledOnce();
+    } finally {
+      demo.dispose();
+    }
+    const reopened = createStudioRuntime({ storage });
+    await reopened.start();
+    expect(title(reopened)).toBe(rename.value);
+    expect(reopened.getState().persistence.snapshots).toHaveLength(0);
+    reopened.dispose();
+  });
   it("gates errors, honors failed downloads, and advances revision only on successful changed exports", async () => {
     const download = vi
       .fn()

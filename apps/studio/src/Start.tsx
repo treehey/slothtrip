@@ -9,6 +9,7 @@ import { Brand, Icon } from "./ui/Icon.js";
 import { Landscape } from "./ui/Landscape.js";
 import { Panel } from "./ui/Panel.js";
 import type { StudioIntent } from "./app/contracts.js";
+import { studioLink } from "./app/links.js";
 
 export function Landing({
   resume,
@@ -47,27 +48,36 @@ export function Landing({
               <br />
               再把想去的地方，排进每一天。
             </p>
-            <button className="primary" onClick={() => open("guidebook")}>
-              整理我的攻略 <Icon name="arrow" />
-            </button>
-            <button
-              className="link example-link"
-              onClick={() => open("example")}
-              title="清远山水三日游"
-            >
-              打开示例行程 <Icon name="right" size={15} />
-            </button>
+            <div className="cover-actions">
+              <button className="primary" onClick={() => open("guidebook")}>
+                整理我的攻略 <Icon name="arrow" />
+              </button>
+              <a className="demo-entry" href={studioLink("demo")}>
+                <Icon name="play" size={17} />
+                体验互动 Demo
+              </a>
+            </div>
           </div>
         </section>
         <h2>其他开始方式</h2>
         <div className="start-grid">
+          <button className="entry" aria-label="打开示例行程" onClick={() => open("example")}>
+            <span className="tile blue">
+              <Icon name="train" size={25} />
+            </span>
+            <span>
+              <b>打开示例行程</b>
+              <small>导入清远三日游，试试预算和预约</small>
+            </span>
+            <Icon name="right" />
+          </button>
           <button className="entry" onClick={() => open("ai")}>
             <span className="tile gold">
               <Icon name="ai" size={26} />
             </span>
             <span>
               <b>和 AI 一起规划</b>
-              <small>复制提示词，在常用的 AI 里商量行程</small>
+              <small>复制提示词，和 AI 商量行程</small>
             </span>
             <Icon name="right" />
           </button>

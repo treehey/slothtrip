@@ -30,7 +30,10 @@ export interface ImportConfirmation {
   confirmedIssueIds: string[];
 }
 export interface StudioState {
-  session: { phase: "booting" | "landing" | "ready" | "degraded" | "failed"; messageKey?: string };
+  session: {
+    phase: "booting" | "landing" | "ready" | "demo" | "degraded" | "failed";
+    messageKey?: string;
+  };
   workspace: { record?: WorkspaceRecord };
   selection: SelectionState;
   import: {

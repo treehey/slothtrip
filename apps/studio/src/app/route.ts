@@ -76,5 +76,74 @@ export function projectRoute(
     if (same) same.indices.push(index);
     else groups.push({ point, indices: [index] });
   });
-  return { crs, count, points, groups };
+  // Straight lines only. A missing point makes a whole-day total misleading.
+  let km = 0;
+  for (let i = 1; i < matched.length; i++) {
+    const a = matched[i - 1]!,
+      b = matched[i]!,
+      rad = Math.PI / 180;
+    const h =
+      Math.sin(((a.latitude - b.latitude) * rad) / 2) ** 2 +
+      Math.cos(a.latitude * rad) *
+        Math.cos(b.latitude * rad) *
+        Math.sin(((a.longitude - b.longitude) * rad) / 2) ** 2;
+    km += 12742 * Math.asin(Math.sqrt(Math.min(1, h)));
+  }
+  return { crs, count, points, groups, km: matched.length === locations.length ? km : undefined };
+}
+
+// Try to place short names beside their real positions, leaving the points fixed.
+// For dense clusters or partial data the numbered key remains available.
+export function labelPositions(
+  points: readonly (Point | undefined)[],
+  names: string[],
+  width: number,
+  height: number
+) {
+  if (points.length > 10) return [];
+  const boxes = points.flatMap((p) => (p ? [{ ...p, w: 40, h: 40 }] : []));
+  boxes.push({ x: width - 23, y: 15, w: 46, h: 30 });
+  return points.map((point, i) => {
+    if (!point || !names[i] || names[i]!.length > 10) return undefined;
+    const w = names[i]!.length * 14 + 16;
+    const h = 25;
+    const { x, y } = point;
+    const options = [
+      { x, y: y - 37 },
+      { x, y: y + 37 },
+      { x: x + 26 + w / 2, y },
+      { x: x - 26 - w / 2, y }
+    ];
+    for (const pos of options) {
+      if (
+        pos.x < w / 2 + 3 ||
+        pos.x + w / 2 + 3 > width ||
+        pos.y < h / 2 + 2 ||
+        pos.y + h / 2 + 2 > height
+      )
+        continue;
+      if (
+        boxes.some(
+          (b) =>
+            Math.abs(pos.x - b.x) < (b.w + w) / 2 + 2 && Math.abs(pos.y - b.y) < (b.h + h) / 2 + 2
+        )
+      )
+        continue;
+      // Don't cover the lines between neighboring stops.
+      const crosses = points.some((end, j) => {
+        const start = points[j - 1];
+        if (!start || !end) return false;
+        // Work in the aspect ratio of the label so wide labels don't cross short legs.
+        const dx = (end.x - start.x) / w,
+          dy = (end.y - start.y) / h;
+        const px = (pos.x - start.x) / w,
+          py = (pos.y - start.y) / h;
+        const t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
+        return Math.abs(px - t * dx) < 0.57 && Math.abs(py - t * dy) < 0.57;
+      });
+      if (crosses) continue;
+      boxes.push({ ...pos, w, h });
+      return pos;
+    }
+  });
 }
