@@ -1,0 +1,401 @@
+.atlas-loader {
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  color: var(--muted);
+  background: #e5f1eb;
+}
+.current-label {
+  margin-top: 24px;
+}
+.route.mapped {
+  background: #fff;
+  border-color: #ceded4;
+}
+.route.mapped::after,
+.route.mapped::before {
+  display: none;
+}
+.route.mapped .route-bar {
+  padding-top: 10px;
+  padding-bottom: 9px;
+}
+.compass {
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 12px;
+}
+.atlas-view {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #f3f1e9;
+  border-block: 1px solid #d7e4dd;
+  user-select: none;
+}
+.map-pan {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  outline-offset: -3px;
+}
+.map-pan:focus-visible {
+  outline: 3px solid #bc7222;
+}
+.map-pan:active {
+  cursor: grabbing;
+}
+.map-pan text {
+  font:
+    600 12px "Microsoft YaHei",
+    system-ui,
+    sans-serif;
+  fill: #647356;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: #f6f5e6bf;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+.map-pan text.water-name {
+  fill: #397687;
+  stroke: none;
+  font-size: 14px;
+  letter-spacing: 3px;
+}
+.local-map .geo-node {
+  z-index: 1;
+  box-shadow: 0 2px 6px #133c3666;
+}
+.local-map .geo-label {
+  color: #173f32;
+  border: 1px solid #7297853b;
+  box-shadow: 0 2px 5px #143c3820;
+  background: #fffffff7;
+}
+.local-map .geo-node.other-day {
+  background: #76509c;
+  z-index: 0;
+}
+.local-map .geo-node[aria-pressed="true"],
+.local-map .geo-node:hover {
+  z-index: 3;
+}
+.local-map .geo-node[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 3px #155944,
+    0 0 0 9px #21654336;
+}
+.map-tools {
+  position: absolute;
+  display: grid;
+  top: 12px;
+  right: 12px;
+  background: #fffffff7;
+  box-shadow: 0 2px 6px #102e2924;
+  border-radius: 10px;
+  z-index: 2;
+}
+.map-tools button {
+  width: 34px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  color: #285441;
+  font-size: 23px;
+  line-height: 1;
+}
+.map-tools button:hover {
+  background: #eaf1e8;
+}
+.map-tools button + button {
+  border-top: 1px solid #e0e8df;
+}
+.map-attribution {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 2px 6px;
+  font-size: 10px;
+  background: #ffffffdc;
+  color: #3d5b54;
+  border-top-left-radius: 4px;
+}
+.map-attribution a:hover,
+.geo-suggestions a:hover {
+  text-decoration: underline;
+}
+.map-scale {
+  position: absolute;
+  bottom: 9px;
+  left: 14px;
+  min-width: 20px;
+  color: #244b4d;
+  font-size: 10px;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-shadow:
+    0 0 2px white,
+    1px 1px white;
+  text-align: center;
+  border-bottom: 2px solid currentColor;
+  pointer-events: none;
+}
+.map-actions {
+  padding: 10px 17px 4px;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.map-actions .row {
+  gap: 10px;
+  margin-left: auto;
+}
+.map-actions .link,
+.map-actions .primary {
+  font-size: 13px;
+  gap: 4px;
+  min-height: 30px;
+  padding: 3px;
+}
+.map-actions .primary {
+  padding: 5px 10px;
+}
+.map-actions .link[aria-pressed="true"] {
+  background: #def1e8;
+}
+.local-map .route-help {
+  padding-top: 0;
+  color: #60746a;
+}
+.candidate-pin {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  background: #fff6d9;
+  color: #88511d;
+  border: 2px dashed #aa691e;
+  box-shadow: 0 2px 5px #143c3820;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  width: 30px;
+  height: 30px;
+  z-index: 2;
+}
+.candidate-pin:is(:hover, [aria-pressed="true"]) {
+  background: #92551e;
+  color: white;
+  border-color: #fff;
+}
+.crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 36px;
+  line-height: 1;
+  color: #975221;
+  font-weight: bold;
+  pointer-events: none;
+  text-shadow:
+    1px 1px 1px white,
+    -1px -1px 1px white;
+  z-index: 4;
+}
+.panel .match-choice {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+}
+.match-choice input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+  padding: 0;
+}
+.geo-suggestions {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  background: #eef5ec;
+  border-radius: 10px;
+}
+.geo-suggestions a {
+  font-size: 11px;
+  color: #4a6a5f;
+}
+.geo-suggestions .row {
+  flex-wrap: wrap;
+}
+.geo-suggestions .secondary {
+  font-size: 13px;
+  min-height: 33px;
+  padding: 4px 9px;
+}
+.place-row > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.place-row .stop {
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+.place-row .place-main {
+  width: 100%;
+}
+.map-mode .places {
+  margin: 14px 0;
+  gap: 5px;
+}
+.map-mode .places .subtle {
+  font-size: 13px;
+  margin-bottom: 3px;
+}
+.map-mode .place-row .place-main {
+  padding: 9px 12px;
+}
+.map-mode .place-main small {
+  display: inline-block;
+  margin: 1px 9px 0 0;
+  font-size: 12px;
+}
+.map-mode .place-main strong {
+  display: block;
+}
+.map-mode .day-number {
+  display: block;
+}
+.map-mode .subtle + .place-row {
+  margin-top: 3px;
+}
+.map-mode .places:has(.stop) .day-number {
+  font-size: 13px;
+  line-height: 30px;
+  width: 30px;
+}
+@media (min-width: 1020px) {
+  .map-mode.schedule {
+    padding: 20px 24px;
+  }
+  .map-mode .route-heading h2 {
+    font-size: 24px;
+  }
+  .map-mode .route-heading {
+    margin: 1px 0 10px;
+  }
+  .map-mode .places {
+    max-height: 256px;
+    overflow: auto;
+    scrollbar-width: thin;
+  }
+}
+
+.map-mode .place-main span:nth-child(2) {
+  min-width: 0;
+}
+.map-mode .place-main {
+  overflow-wrap: anywhere;
+}
+.map-pan text {
+  pointer-events: none;
+}
+.route.mapped {
+  scroll-margin-top: 85px;
+}
+.local-map .map-scale {
+  background: #ffffffe0;
+  border-radius: 3px 3px 0 0;
+  padding: 1px 0;
+}
+.local-map .direct-km {
+  font-size: 13px;
+  color: #4b6456;
+}
+.local-map .geo-node:has(sup)::after {
+  display: none;
+}
+@media (max-width: 760px) {
+  .demo.studio .toolbar {
+    gap: 7px;
+  }
+  .demo.studio .rail {
+    padding-top: 12px;
+  }
+  .demo.studio .rail h1 {
+    margin: 0;
+    display: inline-block;
+  }
+  .demo.studio .rail > p.subtle {
+    display: inline-flex;
+    margin: 0 0 0 10px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .demo.studio .rail nav {
+    margin-top: 8px;
+  }
+  .demo.studio .rail nav button {
+    padding: 8px 10px;
+  }
+  .demo.studio .rail nav small {
+    display: none;
+  }
+  .demo.studio .rail .review-link,
+  .demo.studio .rail .more-guides {
+    padding-block: 4px;
+    margin-block: 2px;
+    min-height: 30px;
+    font-size: 12px;
+  }
+  .demo.studio .schedule {
+    padding-top: 10px;
+  }
+  .demo.studio .schedule .day-heading {
+    font-size: 12px;
+  }
+  .demo.studio .schedule .eyebrow {
+    font-size: 11px;
+  }
+  .demo.studio .schedule .route-heading {
+    margin: 2px 0 6px;
+  }
+  .demo.studio .route {
+    margin-top: 7px;
+  }
+  .demo.studio .route-bar {
+    padding-block: 6px;
+  }
+  .demo.studio .schedule h2 {
+    font-size: 20px;
+  }
+}
+@media (max-width: 760px) {
+  .map-actions {
+    padding: 7px 12px 3px;
+    gap: 3px;
+  }
+  .map-actions .link,
+  .map-actions .primary {
+    font-size: 12px;
+  }
+  .map-actions .row {
+    gap: 5px;
+  }
+  .map-tools {
+    right: 7px;
+    top: 7px;
+  }
+  .map-tools button {
+    width: 32px;
+    height: 33px;
+  }
+  .local-map .geo-label {
+    font-size: 12px;
+    padding: 3px 5px;
+  }
+  .map-actions .direct-km {
+    font-size: 12px;
+  }
+}

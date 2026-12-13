@@ -180,12 +180,32 @@ export const selectPlan = createSelector(
       trip: domain.trip,
       days,
       day,
-      overview: days.map((d) => ({
-        id: d.id,
-        titles: selectOrderedItemsForDay(domain, d.id).map(
-          (s) => (s.priority === "must" ? "★ " : "") + s.title
-        )
-      })),
+      overview: days.map((d) => {
+        const entries = selectOrderedItemsForDay(domain, d.id);
+        return {
+          id: d.id,
+          route: entries.map((item) => {
+            const ride = domain.transportSegmentsById["segment_before:" + item.id];
+            // Scheduling a candidate adds an empty, stale transport placeholder.
+            // Keep it stale in the workspace. A walk on the map is only a reference.
+            const empty =
+              ride?.mode === "custom" &&
+              ride.status === "stale" &&
+              ride.origin === "imported_unknown" &&
+              !ride.locked &&
+              !ride.fileSource &&
+              ride.distanceKm == null &&
+              ride.durationMinutes == null;
+            return {
+              id: item.id,
+              title: item.title,
+              geo: domain.placesById[item.place_id ?? ""]?.geo,
+              mode: empty ? undefined : ride?.mode
+            };
+          }),
+          titles: entries.map((s) => (s.priority === "must" ? "★ " : "") + s.title)
+        };
+      }),
       items,
       issues,
       candidates,

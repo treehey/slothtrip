@@ -314,6 +314,16 @@ export function ImportPanel({
           </div>
           {draft && (
             <ul className="preview-days">
+              {Object.values(draft.placesById).some((p) => p.geo) && (
+                <li>
+                  <small>
+                    含坐标 {Object.values(draft.placesById).filter((p) => p.geo).length} 处
+                    {Object.values(draft.placesById).some((p) => p.city === "杭州")
+                      ? " · 已匹配杭州西湖同名地点，请核对"
+                      : ""}
+                  </small>
+                </li>
+              )}
               {selectOrderedDays(draft).map((day, i) => (
                 <li key={day.id}>
                   <b>

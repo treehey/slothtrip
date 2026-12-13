@@ -11,7 +11,7 @@ export function App() {
   const demo = params.get("demo") === "1";
   const databaseName = params.get("studio-test");
   const options = demo
-    ? { demo: true }
+    ? { demo: true, overview: params.get("map") === "all" }
     : databaseName && /^e2e-m4-[a-z0-9-]{1,64}$/.test(databaseName)
       ? { storage: { databaseName } }
       : undefined;

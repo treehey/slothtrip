@@ -98,11 +98,12 @@ export function labelPositions(
   points: readonly (Point | undefined)[],
   names: string[],
   width: number,
-  height: number
+  height: number,
+  avoid: (Point & { w: number; h: number })[] = []
 ) {
   if (points.length > 10) return [];
   const boxes = points.flatMap((p) => (p ? [{ ...p, w: 40, h: 40 }] : []));
-  boxes.push({ x: width - 23, y: 15, w: 46, h: 30 });
+  boxes.push({ x: width - 23, y: 15, w: 46, h: 30 }, ...avoid);
   return points.map((point, i) => {
     if (!point || !names[i] || names[i]!.length > 10) return undefined;
     const w = names[i]!.length * 14 + 16;

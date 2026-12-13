@@ -26,7 +26,9 @@ for (const file of readdirSync(site, { recursive: true, withFileTypes: true })) 
   if (file.isDirectory() && relative === "assets") continue;
   if (
     !file.isFile() ||
-    !/^(?:index\.html|sloth\.svg|\.nojekyll|assets\/[a-zA-Z0-9_-]+\.(?:js|css))$/u.test(relative)
+    !/^(?:index\.html|sloth\.svg|\.nojekyll|assets\/(?:[a-zA-Z0-9_-]+\.(?:js|css)|west-lake-[a-zA-Z0-9_-]+\.json))$/u.test(
+      relative
+    )
   ) {
     throw new Error("Unexpected file in Pages build: " + relative);
   }
@@ -39,6 +41,7 @@ const names = entries.map((file) => file.relative);
 const linked = [...index.matchAll(/(?:href|src)="([^"]+)"/gu)].map((m) => m[1]);
 if (
   !names.includes(".nojekyll") ||
+  !names.some((name) => name.startsWith("assets/west-lake-") && name.endsWith(".json")) ||
   !linked.some((n) => n.endsWith(".js")) ||
   !linked.some((n) => n.endsWith(".css")) ||
   linked.some((n) => !n.startsWith("./") || !names.includes(n.slice(2)))

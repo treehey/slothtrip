@@ -109,7 +109,14 @@ describe("workspace commands and history", () => {
     expect(
       undoWorkspace(edit.next, recordCommand(createWorkspaceHistory(), edit)).workspace
     ).toEqual(before);
-    const pool = executeWorkspaceCommand(before, { ...command, newId: "candidate_cafe_new" });
+    const geo = { latitude: 30.25, longitude: 120.14, crs: "WGS84", source: "manual" } as const;
+    const located = executeWorkspaceCommand(before, { ...command, geo, target });
+    expect(located.next.placesById[command.newPlaceId]?.geo).toEqual(geo);
+    expect(
+      undoWorkspace(located.next, recordCommand(createWorkspaceHistory(), located)).workspace
+    ).toEqual(before);
+    const pool = executeWorkspaceCommand(before, { ...command, newId: "candidate_cafe_new", geo });
+    expect(pool.next.placesById[command.newPlaceId]?.geo).toEqual(geo);
     expect(pool.next.candidatesById["candidate_cafe_new"]).toMatchObject({
       state: "available",
       place_id: command.newPlaceId
@@ -119,6 +126,7 @@ describe("workspace commands and history", () => {
       { name: " " },
       { newId: "item_1" },
       { newId: command.newPlaceId },
+      { geo: { ...geo, longitude: 181 } },
       { target: { ...target, index: 20 } },
       { target: { ...target, dayId: "missing" } }
     ]) {

@@ -1,4 +1,5 @@
 const paths = {
+  focus: "M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
   arrow: "M4 12h16m-6-6 6 6-6 6",
   play: "M6 4v16l14-8z",
   reset: "M3 4v6h6M3 10a9 9 0 1 1 2 8",

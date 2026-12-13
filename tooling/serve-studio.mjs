@@ -14,6 +14,7 @@ const app = path.resolve(
 const mime = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml"
 };
@@ -23,7 +24,7 @@ for (const file of [
   "sloth.svg",
   ...fs
     .readdirSync(path.join(app, "assets"))
-    .filter((name) => /^[a-zA-Z0-9_-]+\.(css|js)$/.test(name))
+    .filter((name) => /^(?:[a-zA-Z0-9_-]+\.(css|js)|west-lake-[a-zA-Z0-9_-]+\.json)$/.test(name))
     .map((name) => "assets/" + name)
 ]) {
   files.set("/" + file, {

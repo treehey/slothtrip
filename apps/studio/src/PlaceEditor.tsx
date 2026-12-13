@@ -1,13 +1,24 @@
 import { useState } from "react";
 import type { Geo, Place } from "@slothtrip/schema";
+import { lookup, suggestions, creditUrl } from "./maps/atlas.js";
 import { useStudio } from "./app/useStudio.js";
 import type { PlanData } from "./app/plan.js";
 import { Panel } from "./ui/Panel.js";
 import { Icon } from "./ui/Icon.js";
 
-export function AddPlace({ plan, close }: { plan: PlanData; close: () => void }) {
+export function AddPlace({
+  plan,
+  close,
+  picked
+}: {
+  plan: PlanData;
+  close: () => void;
+  picked?: Geo;
+}) {
   const { state, dispatch } = useStudio();
   const [name, setName] = useState("");
+  const [point, setPoint] = useState(picked);
+  const matches = point ? [] : suggestions(name);
   const [notes, setNotes] = useState("");
   const [error, fail] = useState(false);
   const index = plan.items.findIndex((s) => s.item.id === state.selection.selectedItemId);
@@ -20,6 +31,7 @@ export function AddPlace({ plan, close }: { plan: PlanData; close: () => void })
       type: "add-place",
       name,
       notes,
+      geo: point,
       target: backup ? undefined : { dayId: day.id, index: position }
     });
     if (result.status === "accepted") {
@@ -43,9 +55,47 @@ export function AddPlace({ plan, close }: { plan: PlanData; close: () => void })
             maxLength={200}
             value={name}
             placeholder="公园、小店、车站…"
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (point !== picked) setPoint(undefined);
+            }}
           />
         </label>
+        {point ? (
+          <div className="callout">
+            <small>
+              {picked === point ? "地图选点" : "杭州西湖 · " + name} · WGS84 · {point.latitude},{" "}
+              {point.longitude}
+            </small>
+            <button type="button" className="link" onClick={() => setPoint(undefined)}>
+              移除坐标
+            </button>
+          </div>
+        ) : (
+          matches.length > 0 && (
+            <div className="geo-suggestions">
+              <small>杭州西湖 · 点选地名带入参考坐标</small>
+              <div className="row">
+                {matches.map((n) => (
+                  <button
+                    type="button"
+                    key={n}
+                    className="secondary"
+                    onClick={() => {
+                      setName(n);
+                      setPoint(lookup(n));
+                    }}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+              <a href={creditUrl} target="_blank" rel="noreferrer">
+                © OpenStreetMap 贡献者
+              </a>
+            </div>
+          )
+        )}
         <label>
           想去的理由（可选）
           <input
@@ -88,6 +138,8 @@ export function AddPlace({ plan, close }: { plan: PlanData; close: () => void })
 export function Coordinates({ place }: { place: Place }) {
   const { dispatch } = useStudio();
   const geo = place.geo;
+  const match =
+    !geo && (!place.city || place.city.startsWith("杭州")) ? lookup(place.name) : undefined;
   const [latitude, lat] = useState(geo?.latitude.toString() ?? "");
   const [longitude, lon] = useState(geo?.longitude.toString() ?? "");
   const [crs, system] = useState<Geo["crs"]>(geo?.crs ?? "WGS84");
@@ -122,56 +174,82 @@ export function Coordinates({ place }: { place: Place }) {
     show(result.status === "accepted" ? "ok" : "坐标未保存，请检查后重试。");
   }
   return (
-    <details className="geo-edit">
-      <summary>{geo ? "核对坐标 · " + (geo.crs ?? "未知") : "补充坐标（可选）"}</summary>
-      <div className="stack" onChange={() => show("")}>
-        <small>
-          请按原始坐标系填写。确认后将更新同一地点的所有引用。当日有两处可比坐标即可查看方位。
-        </small>
-        <div className="pair">
-          <label>
-            纬度
-            <input
-              type="number"
-              step="any"
-              min="-90"
-              max="90"
-              value={latitude}
-              onChange={(e) => lat(e.target.value)}
-            />
-          </label>
-          <label>
-            经度
-            <input
-              type="number"
-              step="any"
-              min="-180"
-              max="180"
-              value={longitude}
-              onChange={(e) => lon(e.target.value)}
-            />
-          </label>
+    <>
+      {match && (
+        <div className="geo-suggestions">
+          <small>
+            杭州西湖同名地点 ·{" "}
+            <a href={creditUrl} target="_blank" rel="noreferrer">
+              © OpenStreetMap 贡献者
+            </a>
+          </small>
+          <button
+            type="button"
+            className="secondary"
+            onClick={async () => {
+              const result = await dispatch({
+                type: "confirm-place-match",
+                placeId: place.id,
+                geo: match
+              });
+              if (result.status !== "accepted") show("坐标未保存，请检查后重试。");
+            }}
+          >
+            使用杭州「{place.name}」的位置
+          </button>
         </div>
-        <label>
-          坐标系
-          <select value={crs} onChange={(e) => system(e.target.value as Geo["crs"])}>
-            <option value="UNKNOWN" disabled>
-              请选择
-            </option>
-            <option>WGS84</option>
-            <option>GCJ02</option>
-            <option>BD09</option>
-          </select>
-        </label>
-        <button className="secondary" onClick={save}>
-          确认地点和坐标
-        </button>
-        {status === "ok" ? (
-          <small role="status">坐标已更新</small>
-        ) : status ? (
-          <small role="alert">{status}</small>
-        ) : null}
-      </div>
-    </details>
+      )}
+      <details className="geo-edit">
+        <summary>{geo ? "核对坐标 · " + (geo.crs ?? "未知") : "补充坐标（可选）"}</summary>
+        <div className="stack" onChange={() => show("")}>
+          <small>
+            请按原始坐标系填写。确认后将更新同一地点的所有引用。当日有两处可比坐标即可查看方位。
+          </small>
+          <div className="pair">
+            <label>
+              纬度
+              <input
+                type="number"
+                step="any"
+                min="-90"
+                max="90"
+                value={latitude}
+                onChange={(e) => lat(e.target.value)}
+              />
+            </label>
+            <label>
+              经度
+              <input
+                type="number"
+                step="any"
+                min="-180"
+                max="180"
+                value={longitude}
+                onChange={(e) => lon(e.target.value)}
+              />
+            </label>
+          </div>
+          <label>
+            坐标系
+            <select value={crs} onChange={(e) => system(e.target.value as Geo["crs"])}>
+              <option value="UNKNOWN" disabled>
+                请选择
+              </option>
+              <option>WGS84</option>
+              <option>GCJ02</option>
+              <option>BD09</option>
+            </select>
+          </label>
+          <button className="secondary" onClick={save}>
+            确认地点和坐标
+          </button>
+          {status === "ok" ? (
+            <small role="status">坐标已更新</small>
+          ) : status ? (
+            <small role="alert">{status}</small>
+          ) : null}
+        </div>
+      </details>
+    </>
   );
 }

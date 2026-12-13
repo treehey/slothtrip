@@ -1,0 +1,435 @@
+import { memo, useRef, useState, useMemo } from "react";
+import type { Geo } from "@slothtrip/schema";
+import type { PlanData } from "../app/plan.js";
+import { labelPositions, type Point } from "../app/route.js";
+import { useStudio } from "../app/useStudio.js";
+import { Icon } from "../ui/Icon.js";
+import { atlasUrl, covered, creditUrl, locationAt, position, type Atlas } from "./atlas.js";
+import { arrow, fit, contextLabels, limit, routeLines, viewport, type Camera } from "./layout.js";
+import "./map.css";
+
+const Surface = memo(function Surface({ atlas }: { atlas: Atlas }) {
+  const { woods, parks, water, trails, streets, avenues } = atlas.layers;
+  return (
+    <>
+      <rect x="7500" y="1000" width="11500" height="10000" fill="#f3efe4" />
+      <g fillRule="evenodd">
+        <path d={parks} fill="#d5e8c8" />
+        <path d={woods} fill="#b9d9b6" />
+        <path d={water} fill="#abdce5" stroke="#88c7d4" vectorEffect="non-scaling-stroke" />
+      </g>
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+        <path d={trails} stroke="#fffdf1" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+        <path d={streets} stroke="#fff" strokeWidth="2.8" vectorEffect="non-scaling-stroke" />
+        <path d={avenues} stroke="#d6c8a8" strokeWidth="5.6" vectorEffect="non-scaling-stroke" />
+        <path d={avenues} stroke="#fff8dd" strokeWidth="4.1" vectorEffect="non-scaling-stroke" />
+      </g>
+    </>
+  );
+});
+
+type Props = {
+  atlas: Atlas;
+  plan: PlanData;
+  width: number;
+  large: boolean;
+  all: boolean;
+  pick: (point: Geo) => void;
+  focus: () => void;
+};
+
+export function WestLake({ atlas, plan, width, large, all, pick, focus }: Props) {
+  const { state, dispatch } = useStudio();
+  const selected = state.selection.selectedItemId;
+  const [candidates, toggle] = useState(false);
+  const [choosing, choose] = useState(false);
+  const [highlight, preview] = useState<string>();
+  const [move, setMove] = useState<{ camera: Camera; selected?: string }>();
+  const drag = useRef<{ x: number; y: number; camera: Camera; pointer: number }>(undefined);
+  const current = plan.overview.find((d) => d.id === plan.day?.id)!;
+  const extras = plan.candidates.flatMap((c) => {
+    const geo = plan.places[c.place_id ?? ""]?.geo;
+    return covered(geo) ? [{ id: c.id, name: c.title, point: position(geo) }] : [];
+  });
+  const possible = candidates ? extras : [];
+  const days = useMemo(() => (all ? plan.overview : [current]), [all, plan.overview, current]);
+  const lines = useMemo(
+    () =>
+      days
+        .flatMap((d) => routeLines(atlas, d).map((l) => ({ ...l, active: d === current })))
+        .sort((a, b) => Number(a.active) - Number(b.active)),
+    [atlas, days, current]
+  );
+  const pins = days
+    .flatMap((d) =>
+      d.route.flatMap((s, i) =>
+        covered(s.geo) ? [{ ...s, index: i, day: d, point: position(s.geo) }] : []
+      )
+    )
+    .sort((a, b) => Number(b.day === current) - Number(a.day === current));
+  const bounds = [
+    ...pins.map((p) => p.point),
+    ...lines.flatMap((l) => l.leg?.path ?? []),
+    ...possible.map((c) => c.point)
+  ];
+  const h = large ? (width < 450 ? 374 : 478) : width < 450 ? 314 : 350;
+  const initial = fit(bounds, width, h);
+  const active = pins.find((p) => p.id === selected);
+  const camera =
+    move && move.selected === selected
+      ? move.camera
+      : move && active
+        ? { center: active.point, scale: move.camera.scale }
+        : initial;
+  const change = (next: Camera) => setMove({ camera: limit(next), selected });
+  const { project, unproject, transform, scaleWidth, meters } = viewport(camera, width, h);
+  const candidatesOnMap = possible.map((c) => ({ ...c, ...project(c.point) }));
+  const points = pins.map((p) => project(p.point));
+  const titles = pins.map((p) => p.title);
+  const labels = labelPositions(points, titles, width, h, [
+    { x: width - 26, y: 71, w: 50, h: 142 },
+    { x: 51, y: h - 16, w: 102, h: 32 },
+    ...candidatesOnMap.map((p) => ({ ...p, w: 32, h: 32 }))
+  ]);
+  const groups: number[][] = [];
+  points.forEach((point, i) => {
+    const group = groups.find(
+      ([j]) => Math.hypot(points[j!]!.x - point.x, points[j!]!.y - point.y) < 32
+    );
+    if (group) group.push(i);
+    else groups.push([i]);
+  });
+  const labelsOnMap = contextLabels(
+    project,
+    width,
+    h,
+    [...points, ...candidatesOnMap, ...labels.flatMap((l) => (l ? [l] : []))],
+    titles
+  );
+  const ready =
+    lines.length > 0 &&
+    lines.every((l) => l.leg) &&
+    days.every((d) => d.route.every((s) => covered(s.geo)));
+  const total = lines.reduce((n, l) => n + (l.leg?.meters ?? 0), 0);
+  const missing = days.reduce((n, d) => n + d.route.length, 0) - pins.length;
+  const mappable = covered(locationAt(camera.center.x, camera.center.y));
+  const alt = possible.find((c) => c.id === highlight);
+  const outline = (path: Point[]) => path.map((p) => p.x + "," + p.y).join(" ");
+  const zoom = (factor: number) => change({ ...camera, scale: camera.scale * factor });
+  function shift(dx: number, dy: number, start: Camera = camera) {
+    change({
+      ...start,
+      center: viewport(start, width, h).unproject({ x: width / 2 - dx, y: h / 2 - dy })
+    });
+  }
+  return (
+    <div className="local-map">
+      <div className="atlas-view" style={{ height: h }}>
+        <div
+          className="map-pan"
+          aria-label="西湖离线地图"
+          role="group"
+          tabIndex={0}
+          style={{ touchAction: move || choosing ? "none" : "pan-y" }}
+          onKeyDown={(e) => {
+            const step = 65;
+            switch (e.key) {
+              case "ArrowDown":
+                shift(0, -step);
+                break;
+              case "ArrowUp":
+                shift(0, step);
+                break;
+              case "ArrowLeft":
+                shift(step, 0);
+                break;
+              case "ArrowRight":
+                shift(-step, 0);
+                break;
+              case "+":
+                zoom(1.45);
+                break;
+              case "-":
+                zoom(1 / 1.45);
+                break;
+              default:
+                return;
+            }
+            e.preventDefault();
+          }}
+          onPointerDown={(e) => {
+            if (!e.isPrimary || e.button !== 0) return;
+            drag.current = { camera, x: e.clientX, y: e.clientY, pointer: e.pointerId };
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }}
+          onPointerMove={(e) => {
+            const origin = drag.current;
+            if (!origin || origin.pointer !== e.pointerId) return;
+            const x = e.clientX - origin.x,
+              y = e.clientY - origin.y;
+            if (Math.hypot(x, y) > 3) shift(x, y, origin.camera);
+          }}
+          onPointerUp={(e) => {
+            const origin = drag.current;
+            if (!origin || origin.pointer !== e.pointerId) return;
+            drag.current = undefined;
+            if (!choosing || Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 3) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            change({
+              ...camera,
+              center: unproject({ x: e.clientX - r.left, y: e.clientY - r.top })
+            });
+          }}
+          onLostPointerCapture={() => {
+            drag.current = undefined;
+          }}
+        >
+          <svg aria-hidden="true" width="100%" height={h}>
+            <g transform={transform}>
+              <Surface atlas={atlas} />
+            </g>
+            {labelsOnMap.map((l) => (
+              <text key={l.name} x={l.x} y={l.y} className={l.water ? "water-name" : ""}>
+                {l.name}
+              </text>
+            ))}
+            <g transform={transform} fill="none" strokeLinecap="round" strokeLinejoin="round">
+              {lines.map(({ from, to, leg, id, active }) => {
+                const coords = leg?.path ?? [from, to];
+                const d = outline(coords);
+                const tint = active ? "#106451" : "#7751a4";
+                return (
+                  <g key={id} className={leg ? "walking-leg" : "straight-leg"}>
+                    <polyline
+                      points={d}
+                      stroke="#fffc"
+                      vectorEffect="non-scaling-stroke"
+                      strokeWidth={7}
+                    />
+                    <polyline
+                      points={d}
+                      stroke={tint}
+                      vectorEffect="non-scaling-stroke"
+                      strokeWidth={leg ? 4 : 2.7}
+                      strokeDasharray={leg ? undefined : "5 6"}
+                    />
+                    {leg && (
+                      <path
+                        d={`M${from.x} ${from.y}L${coords[0]!.x} ${coords[0]!.y} M${to.x} ${to.y}L${coords.at(-1)!.x} ${coords.at(-1)!.y}`}
+                        stroke={tint}
+                        strokeDasharray="3 5"
+                        vectorEffect="non-scaling-stroke"
+                        strokeWidth={2.4}
+                      />
+                    )}
+                  </g>
+                );
+              })}
+            </g>
+            {lines.map(({ id, leg, active }) => {
+              const point = leg && arrow(leg.path, project);
+              if (!point) return null;
+              return (
+                <path
+                  key={id}
+                  d="M-4 -5 3 0 -4 5"
+                  transform={point}
+                  fill="none"
+                  stroke={active ? "#106451" : "#7751a4"}
+                  strokeWidth="3.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              );
+            })}
+          </svg>
+        </div>
+        {groups.map((indices) => {
+          const i = indices.find((k) => pins[k]!.id === selected) ?? indices[0]!;
+          const pin = pins[i]!;
+          const point = points[i]!,
+            label = labels[i];
+          const primary = pin.day === current;
+          const focused = selected === pin.id;
+          const next = focused ? indices[(indices.indexOf(i) + 1) % indices.length]! : i;
+          const name =
+            (primary ? "" : "第 " + (plan.overview.indexOf(pin.day) + 1) + " 天 · ") +
+            (pin.index + 1) +
+            " · " +
+            pin.title;
+          return (
+            <button
+              key={pin.id}
+              className={
+                "route-dot geo-node" +
+                (!primary
+                  ? " other-day"
+                  : plan.items[pin.index]?.item.priority === "must"
+                    ? " favorite"
+                    : "")
+              }
+              title={name}
+              aria-label={name}
+              aria-pressed={focused}
+              style={{ left: point.x, top: point.y }}
+              onClick={() => {
+                focus();
+                void dispatch({ type: "select-item", itemId: pins[next]!.id });
+              }}
+            >
+              {pin.index + 1}
+              {indices.length > 1 && <sup>+{indices.length - 1}</sup>}
+              {label && (
+                <span
+                  aria-hidden="true"
+                  className="geo-label"
+                  style={{ left: 14 + label.x - point.x, top: 14 + label.y - point.y }}
+                >
+                  {pin.title}
+                </span>
+              )}
+            </button>
+          );
+        })}
+        {candidatesOnMap.map((c) => (
+          <button
+            key={c.id}
+            className="candidate-pin"
+            title={c.name}
+            aria-label={"备选 · " + c.name}
+            aria-pressed={highlight === c.id}
+            style={{ left: c.x, top: c.y }}
+            onClick={() => preview(c.id)}
+          >
+            <Icon name="flag" size={16} />
+          </button>
+        ))}
+        {choosing && (
+          <span className="crosshair" aria-hidden="true">
+            +
+          </span>
+        )}
+        <span className="map-scale" style={{ width: scaleWidth }}>
+          {meters >= 1000 ? "1 km" : meters + " m"}
+        </span>
+        <div className="map-tools">
+          <button
+            aria-label="放大地图"
+            title="放大"
+            disabled={camera.scale >= 1.85}
+            onClick={() => zoom(1.5)}
+          >
+            <Icon name="plus" />
+          </button>
+          <button
+            aria-label="缩小地图"
+            title="缩小"
+            disabled={camera.scale <= 0.012}
+            onClick={() => zoom(1 / 1.5)}
+          >
+            −
+          </button>
+          <button aria-label="回到路线范围" title="回到路线范围" onClick={() => setMove(undefined)}>
+            <Icon name="focus" />
+          </button>
+        </div>
+        <span className="map-attribution">
+          <a href={creditUrl} target="_blank" rel="noreferrer">
+            © OpenStreetMap 贡献者
+          </a>{" "}
+          ·{" "}
+          <a href={atlasUrl} download="west-lake.json">
+            ODbL 数据
+          </a>
+        </span>
+      </div>
+      <div className="map-actions row between">
+        {choosing ? (
+          <>
+            <small>轻点或拖动地图，把十字移到想去的位置</small>
+            <div className="row">
+              <button className="link" onClick={() => choose(false)}>
+                取消
+              </button>
+              <button
+                className="primary"
+                disabled={!mappable}
+                onClick={() => {
+                  choose(false);
+                  focus();
+                  pick(locationAt(camera.center.x, camera.center.y));
+                }}
+              >
+                在这里添加
+              </button>
+            </div>
+          </>
+        ) : alt ? (
+          <>
+            <strong>{alt.name}</strong>
+            <div className="row">
+              <button className="link" onClick={() => preview(undefined)}>
+                取消
+              </button>
+              <button
+                className="primary"
+                onClick={() => {
+                  preview(undefined);
+                  focus();
+                  void dispatch({
+                    type: "schedule-candidate",
+                    candidateId: alt.id,
+                    targetDayId: current.id,
+                    targetIndex: current.route.length
+                  });
+                }}
+              >
+                加入当天
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <span className="direct-km">
+              {ready ? (
+                <>
+                  步行参考约 <b>{(total / 1000).toFixed(1)} km</b>
+                </>
+              ) : (
+                <>
+                  已定位 {pins.length}/{pins.length + missing} 站
+                </>
+              )}
+            </span>
+            <div className="row">
+              {!!extras.length && (
+                <button
+                  className="link"
+                  aria-pressed={candidates}
+                  onClick={() => {
+                    toggle(!candidates);
+                    setMove(undefined);
+                  }}
+                >
+                  <Icon name="flag" size={15} />
+                  {candidates ? "隐藏备选" : "显示备选"}
+                </button>
+              )}
+              <button className="link" onClick={() => choose(true)}>
+                <Icon name="pin" size={15} />
+                地图选点
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+      <p className="route-help">
+        杭州西湖 ·{" "}
+        {all ? "绿色为第 " + (plan.overview.indexOf(current) + 1) + " 天，紫色为其他日期。" : ""}
+        实线为步行参考，虚线仅连点。
+        {missing > 0 && `${missing} 站未绘制。`}
+        {groups.length < pins.length && "重复点按叠放的站号可切换地点。"}
+      </p>
+    </div>
+  );
+}

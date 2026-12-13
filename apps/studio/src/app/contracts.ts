@@ -56,7 +56,13 @@ export type StudioIntent =
   | { type: "flush" }
   | { type: "confirm-place-match"; placeId: string; geo?: Geo }
   | { type: "copy-guidebook"; material: string; preferences: string }
-  | { type: "add-place"; name: string; notes?: string; target?: { dayId: string; index: number } }
+  | {
+      type: "add-place";
+      name: string;
+      notes?: string;
+      geo?: Geo;
+      target?: { dayId: string; index: number };
+    }
   | {
       type: "update-item-field";
       itemId: string;

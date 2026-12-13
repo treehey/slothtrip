@@ -25,6 +25,7 @@ import { browserDownload, prepareDownload, type Download } from "./download.js";
 
 export interface RuntimeOptions {
   demo?: boolean;
+  overview?: boolean;
   storage?: StorageFactoryOptions;
   download?: Download;
   delayMs?: number;
@@ -130,7 +131,10 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
               confirmedIssueIds: p.issues.filter((i) => i.status === "open").map((i) => i.id)
             }
           });
-          if (opened.status === "accepted") return opened;
+          if (opened.status === "accepted") {
+            if (options.overview) patch({ selection: { ...state().selection, mode: "map" } });
+            return opened;
+          }
         }
         patch({ session: { phase: "failed" } });
         return rejected("demo");

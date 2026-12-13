@@ -1,4 +1,7 @@
-import { useRef, useState, useLayoutEffect } from "react";
+import { useRef, useState, useLayoutEffect, useEffect } from "react";
+import type { Geo } from "@slothtrip/schema";
+import { fetchAtlas, fitsAtlas, type Atlas } from "./maps/atlas.js";
+import { WestLake } from "./maps/WestLake.js";
 import { useDraggable, useDroppable } from "@dnd-kit/react";
 import type { PlanData, Stop } from "./app/plan.js";
 import { orderLayout, projectRoute, labelPositions, type Point } from "./app/route.js";
@@ -71,10 +74,29 @@ function OrderNode({
   );
 }
 
-export function Route({ plan, preferGeo = false }: { plan: PlanData; preferGeo?: boolean }) {
+export function Route({
+  plan,
+  preferGeo = false,
+  all,
+  setOverview,
+  pick
+}: {
+  plan: PlanData;
+  preferGeo?: boolean;
+  all: boolean;
+  setOverview: (value: boolean) => void;
+  pick: (point: Geo) => void;
+}) {
   const { state, dispatch } = useStudio();
   const selected = state.selection.selectedItemId;
-  const [mode, show] = useState<"order" | "geo" | "all">(preferGeo ? "geo" : "order");
+  const large = state.selection.mode === "map";
+  const [detail, setDetail] = useState<"order" | "geo" | "auto">("auto");
+  const mode = all ? "all" : detail;
+  function show(value: typeof mode) {
+    setOverview(value === "all");
+    setDetail(value === "all" ? "auto" : value);
+  }
+  const [atlas, setAtlas] = useState<Atlas | null>();
   const [width, setWidth] = useState(400);
   const container = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -89,14 +111,38 @@ export function Route({ plan, preferGeo = false }: { plan: PlanData; preferGeo?:
   const { items } = plan;
   const layout = orderLayout(items.length, width);
   const locations = items.map((s) => s.place?.geo);
+  const local = fitsAtlas(locations);
+  const overview =
+    mode === "all" && fitsAtlas(plan.overview.flatMap((d) => d.route.map((s) => s.geo)));
+  const eligible = mode === "all" ? overview : local;
+  useEffect(() => {
+    if (!eligible || atlas !== undefined) return;
+    let mounted = true;
+    void fetchAtlas().then(
+      (data) => {
+        if (mounted) setAtlas(data);
+      },
+      () => {
+        if (mounted) setAtlas(null);
+      }
+    );
+    return () => {
+      mounted = false;
+    };
+  }, [eligible, atlas]);
+  const loading = eligible && mode !== "order" && atlas === undefined;
+  const map = eligible && mode !== "order" && atlas;
   const compactChart = projectRoute(locations, width, 250);
   const expand = compactChart && compactChart.groups.length < compactChart.count;
   const chartHeight = expand ? 310 : 250;
   const projection = expand ? projectRoute(locations, width, chartHeight) : compactChart;
-  const geo = mode === "geo" ? projection : undefined;
+  const geo =
+    !map && !loading && (mode === "geo" || (mode === "auto" && (preferGeo || large || local)))
+      ? projection
+      : undefined;
   const points = geo?.points ?? layout.points;
   const height = geo ? chartHeight : layout.height;
-  const current = mode === "all" ? "all" : geo ? "geo" : "order";
+  const current = mode === "all" ? "all" : loading || map || geo ? "geo" : "order";
   const labels =
     geo && geo.groups.length === items.length
       ? labelPositions(
@@ -108,13 +154,18 @@ export function Route({ plan, preferGeo = false }: { plan: PlanData; preferGeo?:
       : [];
   const needsKey = labels.length !== items.length || labels.some((p) => !p);
   return (
-    <section className="route" aria-label="路线图" ref={container}>
+    <section className={"route" + (map ? " mapped" : "")} aria-label="路线图" ref={container}>
       <div className="route-bar row between">
         <div className="row" role="group" aria-label="路线范围">
+          {local && atlas !== null && (
+            <button aria-pressed={current === "geo"} onClick={() => show("geo")}>
+              路线地图
+            </button>
+          )}
           <button aria-pressed={current === "order"} onClick={() => show("order")}>
             游览顺序
           </button>
-          {projection && (
+          {projection && (!local || atlas === null) && (
             <button aria-pressed={current === "geo"} onClick={() => show("geo")}>
               相对方位
             </button>
@@ -125,7 +176,9 @@ export function Route({ plan, preferGeo = false }: { plan: PlanData; preferGeo?:
             </button>
           )}
         </div>
-        {geo?.km !== undefined ? (
+        {map ? (
+          <span className="compass">↑ 北</span>
+        ) : geo?.km !== undefined ? (
           <span className="direct-km">
             直线合计约 <b>{geo.km.toFixed(1)} km</b>
           </span>
@@ -133,6 +186,32 @@ export function Route({ plan, preferGeo = false }: { plan: PlanData; preferGeo?:
           <Icon name="route" size={20} />
         )}
       </div>
+      {loading && (
+        <div
+          className="atlas-loader"
+          style={{ minHeight: large ? (width < 450 ? 450 : 552) : width < 450 ? 390 : 424 }}
+          role="status"
+        >
+          正在打开西湖地图…
+        </div>
+      )}
+      {eligible && atlas === null && (
+        <p className="route-help" role="status">
+          底图加载失败，仍可调整路线。 <button onClick={() => setAtlas(undefined)}>重试底图</button>
+        </p>
+      )}
+      {map && (
+        <WestLake
+          key={mode === "all" ? "all" : "day"}
+          atlas={map}
+          plan={plan}
+          width={width}
+          large={large}
+          all={mode === "all"}
+          pick={pick}
+          focus={() => setOverview(false)}
+        />
+      )}
       {mode === "all" ? (
         <div className="route-overview">
           {plan.overview.map((day, i) => (
@@ -141,7 +220,7 @@ export function Route({ plan, preferGeo = false }: { plan: PlanData; preferGeo?:
               aria-current={day.id === plan.day?.id ? "date" : undefined}
               onClick={() => {
                 void dispatch({ type: "select-day", dayId: day.id });
-                show("order");
+                show("auto");
               }}
             >
               <b>第 {i + 1} 天</b>
@@ -150,7 +229,7 @@ export function Route({ plan, preferGeo = false }: { plan: PlanData; preferGeo?:
             </button>
           ))}
         </div>
-      ) : (
+      ) : map || loading ? null : (
         <>
           <div className={"route-sheet" + (geo ? " geographic" : "")}>
             <div className="route-track" style={{ height }}>

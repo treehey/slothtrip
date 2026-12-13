@@ -1,4 +1,6 @@
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, useEffect, useRef } from "react";
+import type { Geo } from "@slothtrip/schema";
+import { covered, fitsAtlas } from "./maps/atlas.js";
 import { IMPORT_LIMITS } from "@slothtrip/importer";
 import { useStudio } from "./app/useStudio.js";
 import {
@@ -91,7 +93,7 @@ function TimelineStop({
           <small>{stop.end ?? (stop.duration ? stop.duration + " 分钟" : "")}</small>
         </div>
         <span className={`symbol ${stop.icon}`}>
-          <Icon name={stop.icon} size={20} />
+          {covered(stop.place?.geo) ? position : <Icon name={stop.icon} size={20} />}
         </span>
         <DragCard stop={stop} selected={selected}>
           <button
@@ -133,36 +135,49 @@ function Places({ plan }: { plan: PlanData }) {
   return (
     <section className="places" aria-label="当天地点">
       <p className="subtle">
-        点选地点可以补充坐标。当天有两处不同地点使用同一坐标系时，可在日程中查看相对方位。
+        {fitsAtlas(plan.items.map((s) => s.place?.geo))
+          ? "点编号或下方站点查看详情，拖动右侧手柄调整路线。"
+          : "离线底图覆盖杭州西湖一带。其他地区有两处同一坐标系的地点即可查看相对方位。点下方站点补充坐标。"}
       </p>
       {plan.items.map(({ item, place, placeLabel, time }, index) => {
         const pending =
           place && plan.issues.some((i) => i.placeId === place.id && i.severity === "error");
         return (
           <div key={item.id} className="place-row">
-            <button
-              aria-pressed={state.selection.selectedItemId === item.id}
-              onClick={() => dispatch({ type: "select-item", itemId: item.id })}
+            <DragCard
+              stop={plan.items[index]!}
+              selected={state.selection.selectedItemId === item.id}
             >
-              <span className="day-number">{String(index + 1).padStart(2, "0")}</span>
-              <span>
-                <strong>{place?.name ?? item.title}</strong>
-                <small>
-                  {time} · {place ? item.title : "尚未指定地点"}
-                </small>
-                {place && (
+              <button
+                className="place-main"
+                aria-pressed={state.selection.selectedItemId === item.id}
+                onClick={() => dispatch({ type: "select-item", itemId: item.id })}
+              >
+                <span className="day-number">{String(index + 1).padStart(2, "0")}</span>
+                <span>
+                  <strong>{place?.name ?? item.title}</strong>
                   <small>
-                    {[
-                      placeLabel,
-                      place.address,
-                      place.geo ? "坐标系 " + (place.geo.crs ?? "未知") : "缺少坐标"
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    {time}
+                    {!place
+                      ? " · 尚未指定地点"
+                      : item.title !== place.name
+                        ? " · " + item.title
+                        : ""}
                   </small>
-                )}
-              </span>
-            </button>
+                  {place && (
+                    <small>
+                      {[
+                        placeLabel,
+                        place.address,
+                        place.geo ? "坐标系 " + (place.geo.crs ?? "未知") : "缺少坐标"
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </small>
+                  )}
+                </span>
+              </button>
+            </DragCard>
             {pending && (
               <button
                 className="link"
@@ -299,7 +314,33 @@ export function Plan({
   const selected = items.find((s) => s.item.id === state.selection.selectedItemId);
   const isCompact = useSyncExternalStore(subscribeSize, compact);
   const [extendFailed, showExtendError] = useState(false);
-  const dismiss = () => open(null);
+  const [picked, pick] = useState<Geo>();
+  const schedule = useRef<HTMLElement>(null);
+  const focused = selected?.item.id;
+  const mapMode = state.selection.mode === "map";
+  const [overview, setOverview] = useState(demo && mapMode);
+  const all = overview && days.length > 1;
+  useEffect(() => {
+    const root = schedule.current;
+    if (!root || !focused || isCompact || !root.querySelector(".local-map")) return;
+    const row = root.querySelector<HTMLElement>(".chosen");
+    if (!row) return;
+    if (mapMode) {
+      const list = root.querySelector(".places");
+      if (list)
+        list.scrollTop = Math.max(
+          0,
+          row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop - 15
+        );
+      root.querySelector(".route")?.scrollIntoView?.({ block: "nearest" });
+    } else if (root.querySelector(".geo-node[aria-pressed=true]") === document.activeElement)
+      row.scrollIntoView?.({ block: "nearest" });
+    else root.querySelector(".route")?.scrollIntoView?.({ block: "nearest" });
+  }, [focused, mapMode, isCompact]);
+  const dismiss = () => {
+    open(null);
+    pick(undefined);
+  };
   const closeDetails = () => void dispatch({ type: "select-item" });
   const index = day ? days.indexOf(day) : 0;
   const errors = plan.issues.filter((i) => i.severity === "error" || i.severity === "fatal").length;
@@ -333,7 +374,12 @@ export function Plan({
         ) : (
           <SaveStatus />
         )}
-        <div className="modes" role="group" aria-label="切换视图">
+        <div
+          className="modes"
+          role="group"
+          aria-label="切换视图"
+          onClickCapture={() => setOverview(false)}
+        >
           <button
             aria-pressed={state.selection.mode === "plan"}
             onClick={() => dispatch({ type: "set-mode", mode: "plan" })}
@@ -346,7 +392,7 @@ export function Plan({
             onClick={() => dispatch({ type: "set-mode", mode: "map" })}
           >
             <Icon name="pin" size={16} />
-            地点
+            地图
           </button>
         </div>
         <div className="row controls">
@@ -405,7 +451,7 @@ export function Plan({
                 </>
               )}
             </p>
-            <nav aria-label="行程日期">
+            <nav aria-label="行程日期" onClickCapture={() => setOverview(false)}>
               {days.map((d, i) => (
                 <DayTarget key={d.id} id={d.id} active={d.id === day?.id}>
                   <span className="day-number">{String(i + 1).padStart(2, "0")}</span>
@@ -454,28 +500,60 @@ export function Plan({
               </button>
             )}
           </aside>
-          <section className="schedule" aria-label="日程">
+          <section
+            className={"schedule" + (mapMode ? " map-mode" : "")}
+            aria-label="日程"
+            ref={schedule}
+          >
             <div className="row between day-heading">
               <span className="eyebrow">
-                DAY {String(index + 1).padStart(2, "0")} / {day?.date}
+                {all
+                  ? trip.start_date + " — " + trip.end_date
+                  : "DAY " + String(index + 1).padStart(2, "0") + " / " + day?.date}
               </span>
-              <span className="subtle">{items.length} 项安排</span>
+              <span className="subtle">
+                {all
+                  ? days.length + " 天 · " + plan.dayCounts.reduce((a, b) => a + b, 0)
+                  : items.length}{" "}
+                项安排
+              </span>
             </div>
             <div className="row between route-heading">
-              <h2>{day?.title ?? "当日路线"}</h2>
-              {day && (
-                <button className="secondary" onClick={() => open("add")}>
-                  <Icon name="plus" size={16} />
-                  添加地点
+              <h2>{all ? "全程路线" : (day?.title ?? "当日路线")}</h2>
+              {all ? (
+                <button className="secondary" onClick={() => setOverview(false)}>
+                  查看第 {index + 1} 天 <Icon name="right" size={15} />
                 </button>
+              ) : (
+                day && (
+                  <button className="secondary" onClick={() => open("add")}>
+                    <Icon name="plus" size={16} />
+                    添加地点
+                  </button>
+                )
               )}
             </div>
-            {day?.notes && <p className="subtle">{day.notes}</p>}
+            {!all && day?.notes && <p className="subtle">{day.notes}</p>}
+            <Route
+              key={day?.id + state.selection.mode}
+              all={all}
+              setOverview={setOverview}
+              plan={plan}
+              preferGeo={demo}
+              pick={(point) => {
+                pick(point);
+                open("add");
+              }}
+            />
+            {all && (
+              <h3 className="current-label">
+                第 {index + 1} 天 · {day?.title ?? "当日路线"}
+              </h3>
+            )}
             {state.selection.mode === "map" ? (
               <Places plan={plan} />
             ) : (
               <>
-                <Route key={day?.id} plan={plan} preferGeo={demo} />
                 <ol className="timeline" aria-label="当天安排">
                   {items.map((stop, i) => (
                     <TimelineStop
@@ -604,7 +682,7 @@ export function Plan({
           <small>演示里的修改只留在当前页面。想保留这次调整，可以先导出 JSON，再回首页导入。</small>
         </Panel>
       )}
-      {panel === "add" && <AddPlace plan={plan} close={dismiss} />}
+      {panel === "add" && <AddPlace plan={plan} close={dismiss} picked={picked} />}
       {selected && isCompact && !panel && (
         <Panel title="项目详情" onClose={closeDetails}>
           {inspector}

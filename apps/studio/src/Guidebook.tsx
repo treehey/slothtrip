@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
+import { lookup, creditUrl, extractLakeNotes } from "./maps/atlas.js";
 import { compileOutline, IMPORT_LIMITS } from "@slothtrip/importer";
 import { guidebookPrompt } from "@slothtrip/prompts";
 import { useStudio } from "./app/useStudio.js";
@@ -32,9 +33,16 @@ export function Guidebook({
   const [material, setMaterial] = useState("");
   const [images, setImages] = useState(false);
   const source = images ? "" : material;
+  const local = useMemo(() => extractLakeNotes(source), [source]);
   const [preferences, setPreferences] = useState("");
   const [outline, setOutline] = useState("");
   const [start, setStart] = useState(nextSaturday);
+  const [matchLocal, match] = useState<boolean>();
+  const parsed = useMemo(() => compileOutline(outline, start), [outline, start]);
+  const matches = parsed.ok ? parsed.document.places.filter((p) => !p.geo && lookup(p.name)) : [];
+  const useLake =
+    matches.length > 0 &&
+    (matchLocal ?? (parsed.ok && parsed.document.trip.title.includes("杭州")));
   const [editing, edit] = useState(false);
   const [manual, setManual] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -51,6 +59,7 @@ export function Guidebook({
     edit(false);
     fail("");
     setStart(nextSaturday());
+    match(undefined);
   }
   if (state.import.preview)
     return (
@@ -66,6 +75,22 @@ export function Guidebook({
   async function preview() {
     const result = compileOutline(outline, start);
     if (!result.ok) return fail(result.error);
+    if (useLake) {
+      for (const place of result.document.places) {
+        const g = !place.geo ? lookup(place.name) : undefined;
+        if (!g) continue;
+        place.geo = g;
+        place.city = "杭州";
+        place.sources = [
+          {
+            id: "source_" + place.id,
+            platform: "website",
+            title: "© OpenStreetMap 贡献者 · ODbL · 杭州",
+            url: creditUrl
+          }
+        ];
+      }
+    }
     result.document.trip.id = "trip_" + crypto.randomUUID();
     fail("");
     const response = await dispatch({
@@ -95,6 +120,7 @@ export function Guidebook({
               disabled={busy}
               onChange={(e) => {
                 setOutline(e.target.value);
+                if (!e.target.value.trim()) match(undefined);
                 fail("");
               }}
               placeholder={sample}
@@ -116,6 +142,28 @@ export function Guidebook({
               </div>
             )}
           </div>
+          {matches.length > 0 && (
+            <div className="geo-suggestions">
+              <label className="match-choice">
+                <input
+                  type="checkbox"
+                  checked={useLake}
+                  onChange={(e) => match(e.target.checked)}
+                />
+                用杭州西湖离线地图匹配 {matches.length} 处地名
+              </label>
+              <small>
+                {matches
+                  .slice(0, 6)
+                  .map((m) => m.name)
+                  .join("、")}
+                {matches.length > 6 ? "等" : ""}。请核对同名地点，其他城市请取消勾选。
+              </small>
+              <a href={creditUrl} target="_blank" rel="noreferrer">
+                © OpenStreetMap 贡献者
+              </a>
+            </div>
+          )}
           <label>
             出发日期
             <input
@@ -220,6 +268,24 @@ export function Guidebook({
               ? "只复制整理要求和偏好。发送截图前请遮住私人信息。"
               : "原文只在本标签页暂存，刷新后清空。复制会包含原文和偏好，请先删去私人信息。"}
           </p>
+          {local && !outline && !compileOutline(source, start).ok && (
+            <div className="geo-suggestions">
+              <button
+                className="secondary"
+                onClick={() => {
+                  setOutline(local.text);
+                  match(true);
+                  setCopied(false);
+                  edit(true);
+                }}
+              >
+                提取 {local.count} 处杭州地名，先看路线
+              </button>
+              <small>
+                仅按西湖地名表和原文顺序提取，可能漏掉小店或保留不想去的地方。下一步可修改。
+              </small>
+            </div>
+          )}
           {manual && (
             <label>
               <span role="alert">浏览器未允许复制，请手动复制这段内容发给 AI。</span>

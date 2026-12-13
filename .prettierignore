@@ -5,3 +5,4 @@ playwright-report/
 test-results/
 packages/test-fixtures/fixtures/fatal/
 prototype/screenshots/
+apps/studio/src/maps/west-lake.json

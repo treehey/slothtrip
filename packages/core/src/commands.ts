@@ -56,6 +56,7 @@ export type WorkspaceCommand =
       commandId: string;
       name: string;
       notes?: string;
+      geo?: Geo;
       newPlaceId: string;
       newId: string;
       target?: { dayId: string; index: number };
@@ -195,6 +196,7 @@ export function executeWorkspaceCommand(
         draft.placesById[newPlaceId] = {
           id: newPlaceId,
           name: title,
+          ...(command.geo ? { geo: { ...command.geo, source: "manual" } } : {}),
           match_status: "confirmed",
           match_source: "manual"
         };
@@ -379,6 +381,7 @@ function validateCommand(
     if (
       typeof command.name !== "string" ||
       !command.name.trim() ||
+      (command.geo !== undefined && !isTripSpecGeo(command.geo)) ||
       (command.notes !== undefined && typeof command.notes !== "string") ||
       !isTripSpecStableId(newId) ||
       !isTripSpecStableId(newPlaceId) ||

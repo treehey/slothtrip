@@ -9,6 +9,7 @@ const prefix = "/slothtrip/";
 const files = new Map<string, Buffer>();
 const types: Record<string, string> = {
   ".js": "text/javascript",
+  ".json": "application/json",
   ".css": "text/css",
   ".svg": "image/svg+xml",
   ".html": "text/html"
@@ -72,6 +73,7 @@ test("loads under the project path, changes the demo, resets it and leaves perso
   await expect(page).toHaveURL(base + "?demo=1&studio-test=e2e-m4-pages");
   await expect(page.getByText("互动演示")).toBeVisible();
   await expect(page.getByText("已保存到本机")).toHaveCount(0);
+  await expect(page.getByLabel("西湖离线地图")).toBeVisible();
   await expect(page.locator(".geo-node")).toHaveCount(4);
   await expect(page.locator(".direct-km")).toContainText("km");
   await button(page, "看攻略原文").click();
@@ -82,6 +84,8 @@ test("loads under the project path, changes the demo, resets it and leaves perso
   await page.getByLabel("换成哪个地方").selectOption({ label: "浙江省博物馆" });
   await button(page, "确认替换").click();
   await expect(page.locator(".stop-main").nth(1)).toContainText("浙江省博物馆");
+  await expect(page.locator(".walking-leg")).toHaveCount(3);
+  await expect(page.locator(".ride")).toContainText("待核对");
   await button(page, "导出").click();
   const pending = page.waitForEvent("download");
   await button(page, "下载 JSON").click();
@@ -99,6 +103,87 @@ test("loads under the project path, changes the demo, resets it and leaves perso
   expect(failures).toEqual([]);
 });
 
+test("fits both walks, switches the selected day and redraws when a stop changes", async ({
+  page
+}) => {
+  await page.goto(base + "?demo=1&map=all&studio-test=e2e-m4-map");
+  await expect(page.getByRole("heading", { name: "全程路线" })).toBeVisible();
+  await expect(page.locator(".walking-leg")).toHaveCount(6);
+  await expect(page.locator(".geo-node")).toHaveCount(8);
+  const marker = button(page, "第 2 天 · 4 · 柳浪闻莺");
+  await marker.click();
+  await expect(
+    page.getByRole("navigation").getByRole("button", { name: /第 2 天/ })
+  ).toHaveAttribute("aria-current", "date");
+  await expect(page.getByLabel("项目名称")).toHaveValue("柳浪闻莺");
+  await expect(page.locator(".place-main").last()).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".walking-leg")).toHaveCount(3);
+  await page.locator(".place-main").first().click();
+  await expect(button(page, "1 · 花港观鱼")).toHaveAttribute("aria-pressed", "true");
+  await button(page, "收起详情").click();
+  await button(page, "日程").click();
+  const before = await page.locator(".walking-leg polyline").first().getAttribute("points");
+  await button(page, "放大地图").click();
+  await button(page, "回到路线范围").click();
+  await button(page, "地图选点").click();
+  await page.getByLabel("西湖离线地图").click({ position: { x: 165, y: 146 } });
+  await button(page, "在这里添加").click();
+  await page.getByLabel("地点名称").fill("我选的位置");
+  await button(page, "加入路线").click();
+  await expect(button(page, "5 · 我选的位置")).toBeVisible();
+  await expect(page.locator(".straight-leg")).toHaveCount(1);
+  await expect(page.locator(".direct-km")).not.toContainText("km");
+  await button(page, "撤销").click();
+  await expect(page.locator(".straight-leg")).toHaveCount(0);
+  await expect(page.locator(".walking-leg polyline").first()).toHaveAttribute("points", before!);
+  await button(page, "显示备选").click();
+  await button(page, "备选 · 中国丝绸博物馆").click();
+  await button(page, "加入当天").click();
+  await expect(page.locator(".stop-main").last()).toContainText("中国丝绸博物馆");
+  await expect(page.locator(".walking-leg")).toHaveCount(4);
+});
+test("recognizes local notes only on request and saves an editable, transferable route", async ({
+  page
+}) => {
+  await page.goto(base + "?guide=1&studio-test=e2e-m4-map-notes");
+  await page
+    .getByLabel("攻略原文")
+    .fill("杭州的第一天从断桥去平湖秋月，第二天雷峰塔，备选灵隐寺。");
+  await button(page, "提取 4 处杭州地名，先看路线").click();
+  await expect(page.getByLabel("每日路线")).toHaveValue(/第2天：雷峰塔/);
+  await expect(page.getByRole("checkbox", { name: /杭州西湖/ })).toBeChecked();
+  await button(page, "预览路线").click();
+  await expect(page.getByRole("dialog")).toContainText("含坐标 4 处");
+  await page.getByRole("button", { name: /确认导入/ }).click();
+  await expect(page.getByText("已保存到本机")).toBeVisible();
+  await page.reload();
+  await expect(page.locator(".walking-leg")).toHaveCount(1);
+  await button(page, "添加地点").click();
+  await page.getByLabel("地点名称").fill("西泠");
+  await button(page, "西泠印社").click();
+  await button(page, "加入路线").click();
+  await expect(page.locator(".walking-leg")).toHaveCount(2);
+  await button(page, "导出 JSON").click();
+  const download = page.waitForEvent("download");
+  await button(page, "下载 JSON").click();
+  const stream = await (await download).createReadStream();
+  const doc = JSON.parse(Buffer.concat(await stream.toArray()).toString("utf8"));
+  expect(doc.places.map((p: { geo: { crs: string } }) => p.geo.crs)).toEqual(
+    Array(5).fill("WGS84")
+  );
+});
+test("keeps itinerary editing available after an unavailable local map asset", async ({ page }) => {
+  const pattern = "**/assets/west-lake-*.json";
+  await page.route(pattern, (r) => r.abort());
+  await page.goto(base + "?demo=1&studio-test=e2e-m4-map-failure");
+  await expect(page.getByText(/底图加载失败/)).toBeVisible();
+  await button(page, "2 · 平湖秋月").click();
+  await expect(page.getByLabel("项目名称")).toHaveValue("平湖秋月");
+  await page.unroute(pattern);
+  await button(page, "重试底图").click();
+  await expect(page.locator(".walking-leg")).toHaveCount(3);
+  await expect(button(page, "2 · 平湖秋月")).toHaveAttribute("aria-pressed", "true");
+});
 test("opens the shared demo URL directly without IndexedDB and fits desktop and phone widths", async ({
   page
 }) => {
@@ -109,7 +194,9 @@ test("opens the shared demo URL directly without IndexedDB and fits desktop and 
   for (const width of [320, 360, 390, 768, 1024, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await page.getByRole("navigation").getByText("第 2 天").click();
+    await expect(page.getByLabel("西湖离线地图")).toBeVisible();
     await expect(page.locator(".geo-node")).toHaveCount(4);
+    for (const node of await page.locator(".geo-node").all()) await node.click({ trial: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.getByRole("navigation").getByText("第 1 天").click();
     await button(page, "游览顺序").click();

@@ -5,36 +5,41 @@ import {
   type ItineraryItem
 } from "@slothtrip/schema";
 
-// Hand-authored example. Article coordinates are reference points, never route geometry.
+import { lookup } from "../maps/atlas.js";
+
+// Hand-authored itinerary, using the same reference points as the offline map.
 // Source links travel with the JSON. The browser only opens them on an explicit click.
 const landmarks = [
-  ["bridge", "断桥", 30.26083, 120.14694],
-  ["moon", "平湖秋月", 30.25436, 120.14151],
-  ["seal", "西泠印社", 30.25306, 120.13528],
-  ["lotus", "曲院风荷", 30.25349, 120.13073],
-  ["fish", "花港观鱼", 30.23436, 120.13729],
-  ["temple", "净慈寺", 30.23116, 120.14455],
-  ["pagoda", "雷峰塔", 30.23389, 120.145],
-  ["willows", "柳浪闻莺", 30.24591, 120.15299],
-  ["museum", "浙江省博物馆", 30.25333, 120.13889],
-  ["silk", "中国丝绸博物馆", 30.225, 120.14722]
+  ["bridge", "断桥"],
+  ["moon", "平湖秋月"],
+  ["seal", "西泠印社"],
+  ["lotus", "曲院风荷"],
+  ["fish", "花港观鱼"],
+  ["temple", "净慈寺"],
+  ["pagoda", "雷峰塔"],
+  ["willows", "柳浪闻莺"],
+  ["museum", "浙江省博物馆"],
+  ["silk", "中国丝绸博物馆"]
 ] as const;
 type Landmark = (typeof landmarks)[number][0];
-const places: Place[] = landmarks.map(([id, name, latitude, longitude]) => ({
-  id: "place_" + id,
-  name,
-  city: "杭州",
-  category: "attraction",
-  geo: { latitude, longitude, crs: "WGS84", source: "imported" },
-  sources: [
-    {
-      id: "source_" + id,
-      platform: "website",
-      title: "位置参考 · " + name,
-      url: "https://zh.wikipedia.org/wiki/" + encodeURIComponent(name)
-    }
-  ]
-}));
+const places: Place[] = landmarks.map(([id, name]) => {
+  const geo = lookup(name)!;
+  return {
+    id: "place_" + id,
+    name,
+    city: "杭州",
+    category: "attraction",
+    geo,
+    sources: [
+      {
+        id: "source_" + id,
+        platform: "website",
+        title: "© OpenStreetMap 贡献者 · ODbL · " + name,
+        url: `https://www.openstreetmap.org/?mlat=${geo.latitude}&mlon=${geo.longitude}`
+      }
+    ]
+  };
+});
 function visit(
   id: Landmark,
   period: "early_morning" | "morning" | "afternoon" | "evening",

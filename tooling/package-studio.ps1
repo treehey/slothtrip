@@ -17,7 +17,7 @@ try {
       'app/sloth.svg' = Join-Path $studio 'sloth.svg'
     }
     Get-ChildItem -LiteralPath (Join-Path $studio 'assets') -File | Where-Object {
-      $_.Extension -in '.js', '.css'
+      $_.Extension -in '.js', '.css' -or $_.Name -match '^west-lake-[a-zA-Z0-9_-]+\.json$'
     } | ForEach-Object { $files["app/assets/$($_.Name)"] = $_.FullName }
     foreach ($entry in $files.GetEnumerator()) {
       [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $entry.Value, "SlothTrip/$($entry.Key)") | Out-Null
