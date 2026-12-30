@@ -50,6 +50,8 @@ test("validates the edited trip, downloads real JSON, reimports and restores a s
     .setInputFiles({ name: "roundtrip.json", mimeType: "application/json", buffer: body });
   await expect(page.getByText(/0 项需修正/)).toBeVisible();
   await page.getByText(/确认导入/).click();
+  // The previous trip can report a successful save while the import is still committing.
+  await expect(dialog).toBeHidden();
   await expect(page.getByText("已保存到本机")).toBeVisible();
   await page.reload();
   await page.getByText("第 3 天", { exact: true }).click();
@@ -58,6 +60,7 @@ test("validates the edited trip, downloads real JSON, reimports and restores a s
   ).toBeVisible();
   await page.getByLabel("历史版本").click();
   await page.getByRole("button", { name: "恢复", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await page.getByText("第 3 天", { exact: true }).click();
   await expect(
     page.getByLabel("当天安排").getByText("先留在历史里", { exact: true })
