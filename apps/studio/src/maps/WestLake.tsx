@@ -102,8 +102,10 @@ export function InteractiveMap({ atlas, center, plan, width, large, all, pick, f
   const points = pins.map((p) => project(p.point));
   const titles = pins.map((p) => p.title);
   const labels = labelPositions(points, titles, width, h, [
-    { x: width - 26, y: 71, w: 50, h: 142 },
-    { x: 51, y: h - 16, w: 102, h: 32 },
+    { x: width - 28, y: 76, w: 54, h: 150 },
+    { x: 54, y: h - 18, w: 110, h: 34 },
+    // 避让右下角地图归属条，避免窄屏下南侧站点标签被遮挡。
+    { x: width - (atlas ? 116 : 150), y: h - 16, w: atlas ? 232 : 300, h: 34 },
     ...candidatesOnMap.map((p) => ({ ...p, w: 32, h: 32 }))
   ]);
   const groups: number[][] = [];
@@ -296,7 +298,8 @@ export function InteractiveMap({ atlas, center, plan, width, large, all, pick, f
           const i = indices.find((k) => pins[k]!.id === selected) ?? indices[0]!;
           const pin = pins[i]!;
           const point = points[i]!,
-            label = labels[i];
+            label = labels[i] ?? indices.map((k) => labels[k]).find(Boolean);
+          const groupTitle = indices.length > 1 ? `${pin.title} 等${indices.length}站` : pin.title;
           const primary = pin.day === current;
           const focused = selected === pin.id;
           const next = focused ? indices[(indices.indexOf(i) + 1) % indices.length]! : i;
@@ -333,7 +336,7 @@ export function InteractiveMap({ atlas, center, plan, width, large, all, pick, f
                   className="geo-label"
                   style={{ left: 14 + label.x - point.x, top: 14 + label.y - point.y }}
                 >
-                  {pin.title}
+                  {groupTitle}
                 </span>
               )}
             </button>
@@ -358,7 +361,7 @@ export function InteractiveMap({ atlas, center, plan, width, large, all, pick, f
           </span>
         )}
         <span className="map-scale" style={{ width: scaleWidth }}>
-          {meters >= 1000 ? "1 km" : meters + " m"}
+          {meters >= 1000 ? `${Number((meters / 1000).toFixed(1))} km` : `${meters} m`}
         </span>
         <div className="map-tools">
           <button

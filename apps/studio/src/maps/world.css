@@ -108,38 +108,46 @@
     width: 100%;
     margin: 6px 0 0;
   }
+  .studio .rail .rail-utility {
+    width: 100%;
+  }
+  .studio .rail .rail-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
   .studio .rail .review-link,
   .studio .rail .more-guides {
     font-size: 12px;
     min-height: 36px;
     float: none;
-    gap: 4px;
+    gap: 5px;
     margin: 0;
-    padding-inline: 0;
-  }
-  .studio .rail .more-guides {
-    margin-left: auto;
-  }
-  .studio .rail .review-link svg,
-  .studio .rail .more-guides svg {
-    display: none;
+    padding-inline: 2px;
   }
   .studio .rail .review-link span {
     margin: 0;
+    padding: 2px 7px;
   }
   .studio .rail .city-examples {
     margin: 0 0 0 auto;
-    gap: 3px;
+    gap: 4px;
   }
   .city-examples a {
-    padding: 4px 7px;
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+    padding: 4px 9px;
     font-size: 12px;
   }
   .studio.demo .rail > p.subtle {
     display: none;
   }
   .studio .rail nav small {
-    font-size: 10px;
+    font-size: 11px;
   }
   .studio .rail nav button {
     padding-block: 6px;
@@ -160,7 +168,7 @@
   }
   .studio .rail .review-link,
   .studio .rail .more-guides {
-    font-size: 11px;
+    font-size: 12px;
   }
   .studio .route-bar .row {
     gap: 8px;
@@ -180,6 +188,13 @@
   height: 100%;
   pointer-events: none;
 }
+.world-canvas {
+  opacity: 0.92;
+  transition: opacity 0.25s ease-out;
+}
+.world-canvas[data-loaded="true"] {
+  opacity: 1;
+}
 .world-map .map-pan {
   background: transparent;
 }
@@ -195,13 +210,15 @@
 }
 .tile-status {
   position: absolute;
-  inset: 8px auto auto 10px;
-  max-width: calc(100% - 68px);
-  background: #fffdf5ec;
-  padding: 4px 8px;
+  inset: 10px auto auto 12px;
+  max-width: calc(100% - 72px);
+  background: rgb(252 249 242 / 94%);
+  border: 1px solid #e1d8c5;
+  padding: 5px 10px;
   font-size: 12px;
-  color: #79522a;
-  border-radius: 6px;
+  color: #6a4c28;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px #102e2912;
   z-index: 2;
   pointer-events: none;
 }
@@ -219,13 +236,13 @@
   padding-right: 12px;
 }
 .map-attribution.world-credit {
-  font-size: 10px;
-  line-height: 15px;
+  font-size: 11px;
+  line-height: 1.45;
   max-width: 100%;
   background: #fffffff2;
 }
 .world-map .map-scale {
-  bottom: 24px;
+  bottom: 26px;
 }
 .unplaced,
 .enable-world,
@@ -262,9 +279,9 @@
   padding: 4px 8px;
 }
 .preview-globe {
-  height: 218px;
+  height: 196px;
   border-radius: 12px;
-  margin: 8px 0 5px;
+  margin: 6px 0 4px;
 }
 .preview-pin {
   position: absolute;
@@ -291,22 +308,35 @@
   padding: 6px 12px;
   border-radius: 9px;
   font-size: 13px;
-  color: #657369;
+  color: var(--muted);
   white-space: nowrap;
 }
-.preview-date [aria-pressed="true"],
-.flow-tabs [aria-pressed="true"] {
+.preview-date [aria-pressed="true"] {
   color: var(--accent);
   background: #e4f0e9;
 }
 .flow-tabs {
   border-bottom: 1px solid var(--line);
-  padding: 0 0 12px;
+  padding: 0 0 2px;
+  gap: 16px;
 }
 .flow-tabs button {
   flex: 1;
   font-size: 14px;
-  min-height: 37px;
+  min-height: 42px;
+  border-radius: 8px 8px 0 0;
+  border-bottom: 2.5px solid transparent;
+  margin-bottom: -3px;
+  color: var(--muted);
+}
+.flow-tabs button:hover:enabled {
+  color: var(--ink);
+  background: #f2f6f3;
+}
+.flow-tabs [aria-pressed="true"] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  background: transparent;
 }
 .panel:has(.flow-tabs) {
   gap: 15px;
@@ -325,7 +355,22 @@
   line-height: 1.5;
   font-size: 12px;
 }
+.place-search-results {
+  display: grid;
+  gap: 6px;
+}
+.online-lookup {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.online-lookup > .places-found {
+  width: 100%;
+}
 .unlocated-note {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
   font-size: 13px;
   padding: 8px 10px;
   border-radius: 9px;
@@ -333,14 +378,23 @@
   color: #815118;
   margin: 5px 0;
 }
+.unlocated-note button {
+  padding: 5px 10px;
+  font-size: 12px;
+}
 .map-permission {
   display: grid;
-  gap: 3px;
+  gap: 8px;
+  padding: 12px 14px;
+  background: #f3f7f3;
+  border: 1px solid #dce6de;
+  border-radius: 12px;
 }
 .map-permission small,
 .geo-source {
   font-size: 12px;
-  color: #5b7268;
+  color: #4f655c;
+  line-height: 1.5;
 }
 .geo-source {
   margin-top: 5px;
@@ -361,10 +415,11 @@
     padding-inline: 6px;
   }
   .cover-actions .demo-entry {
-    min-height: 37px;
+    min-height: 40px;
+    flex: 1 1 140px;
   }
   .world-credit a {
-    font-size: 9px;
+    font-size: 11px;
   }
   .panel:has(.geo-review) {
     gap: 10px;

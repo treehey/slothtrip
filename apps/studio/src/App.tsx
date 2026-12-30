@@ -4,14 +4,14 @@ import { useStudio } from "./app/useStudio.js";
 import type { RuntimeOptions } from "./app/createStudioRuntime.js";
 import { M3PersistenceProbe } from "./M3PersistenceProbe.js";
 import { Plan } from "./Plan.js";
-import { Landing, Guide, ImportPanel } from "./Start.js";
+import { Landing, ImportPanel } from "./Start.js";
 import { Guidebook } from "./Guidebook.js";
 
 export function App() {
   const params = new URLSearchParams(window.location.search);
   const kind = params.get("demo");
   const demoCity = kind === "chengdu" || kind === "tokyo" ? kind : undefined;
-  const demo = kind === "1" || !!demoCity;
+  const demo = kind === "1" || kind === "hangzhou" || !!demoCity;
   const databaseName = params.get("studio-test");
   const options: RuntimeOptions | undefined = demo
     ? { demo: true, demoCity, overview: !!demoCity || params.get("map") === "all" }
@@ -33,11 +33,11 @@ export function App() {
 function Session({ startGuide, startReply }: { startGuide: boolean; startReply: boolean }) {
   const { state, dispatch } = useStudio();
   const [home, showHome] = useState(false);
-  const [panel, open] = useState<"ai" | "file" | "guidebook" | "reply" | null>(
+  const [panel, open] = useState<"file" | "guidebook" | "reply" | null>(
     startReply ? "reply" : startGuide ? "guidebook" : null
   );
   const record = state.workspace.record;
-  function choose(which: "ai" | "file" | "example" | "guidebook" | "reply") {
+  function choose(which: "file" | "example" | "guidebook" | "reply") {
     if (which === "example") void dispatch({ type: "open-example" });
     open(which === "example" ? "file" : which);
   }
@@ -81,7 +81,6 @@ function Session({ startGuide, startReply }: { startGuide: boolean; startReply: 
           startGuidebook={(reply) => choose(reply ? "reply" : "guidebook")}
         />
       )}
-      {panel === "ai" && <Guide close={() => open(null)} enter={() => open("file")} />}
       {panel === "file" && <ImportPanel close={close} done={done} />}
       <Guidebook
         active={panel === "guidebook" || panel === "reply"}

@@ -196,6 +196,9 @@ test("pastes a reply, keeps unknown places, edits the actual route and copies on
     if (!r.url().startsWith(base)) external.push(r.url());
   });
   await page.route("https://tiles.openfreemap.org/**", (r) => r.abort());
+  await page.route("https://photon.komoot.io/**", (r) =>
+    r.fulfill({ status: 200, contentType: "application/json", body: '{"features":[]}' })
+  );
   await page.goto(base + "?guide=reply&studio-test=e2e-m4-reply");
   await page.getByLabel("出发日期").fill("2031-09-13");
   await page
@@ -240,7 +243,14 @@ test("pastes a reply, keeps unknown places, edits the actual route and copies on
   await page.reload();
   await expect(button(page, "2 · 人民公园")).toBeVisible();
   expect(external.length).toBeGreaterThan(0);
-  expect(external.every((url) => url === "https://tiles.openfreemap.org/planet")).toBe(true);
+  expect(
+    external.every(
+      (url) =>
+        url === "https://tiles.openfreemap.org/planet" ||
+        url.startsWith("https://photon.komoot.io/api/")
+    )
+  ).toBe(true);
+  expect(external.every((url) => !decodeURIComponent(url).includes("私密备注甲"))).toBe(true);
 });
 
 test("an existing AI conversation never includes material hidden in the text tab and can opt out of the tile layer", async ({
@@ -276,6 +286,9 @@ test("centers on the supplied city without marking unmatched places as located",
   page
 }) => {
   await page.route("https://tiles.openfreemap.org/**", (r) => r.abort());
+  await page.route("https://photon.komoot.io/**", (r) =>
+    r.fulfill({ status: 200, contentType: "application/json", body: '{"features":[]}' })
+  );
   await page.goto(base + "?guide=reply&studio-test=e2e-m4-only-city");
   await page.getByLabel("每日路线").fill("城市：东京\n第1天：行程里的一家私房小店");
   await button(page, "预览路线").click();
@@ -302,6 +315,9 @@ test("centers on the supplied city without marking unmatched places as located",
 
 test("adds a searched place outside Hangzhou with its matching location", async ({ page }) => {
   await page.route("https://tiles.openfreemap.org/**", (r) => r.abort());
+  await page.route("https://photon.komoot.io/**", (r) =>
+    r.fulfill({ status: 200, contentType: "application/json", body: '{"features":[]}' })
+  );
   await page.goto(base + "?demo=tokyo");
   await button(page, "查看第 1 天").click();
   await button(page, "添加地点").click();

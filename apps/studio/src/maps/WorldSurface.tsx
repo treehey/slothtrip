@@ -39,7 +39,7 @@ export function WorldSurface({
     let frame = 0;
     const draw = (paint: typeof import("./tiles.js").paint) => {
       if (stopped) return;
-      ctx.fillStyle = "#f2efe6";
+      ctx.fillStyle = "#f4f1e8";
       ctx.fillRect(0, 0, width, height);
       const labels = grid.flatMap((c) => {
         const cell = cells.get(c.key);
@@ -70,20 +70,20 @@ export function WorldSurface({
           (l.y < 135 && l.x > width - 70)
         )
           continue;
-        const size = l.weight === 5 ? 16 : l.weight >= 3 ? 13 : 11;
-        ctx.font = `${l.weight >= 3 ? 600 : 500} ${size}px system-ui,sans-serif`;
+        const size = l.weight === 5 ? 14 : l.weight >= 3 ? 12 : 11;
+        ctx.font = `${l.weight >= 3 ? 600 : 500} ${size}px "PingFang SC","Microsoft YaHei UI",system-ui,sans-serif`;
         const half = ctx.measureText(l.text).width / 2;
         if (
-          half > 85 ||
-          l.x < half + 5 ||
-          l.x + half + 3 > width ||
-          used.some(([a, b, w]) => Math.abs(a - l.x) < w + half + 11 && Math.abs(b - l.y) < 27)
+          half > 82 ||
+          l.x < half + 6 ||
+          l.x + half + 4 > width ||
+          used.some(([a, b, w]) => Math.abs(a - l.x) < w + half + 16 && Math.abs(b - l.y) < 32)
         )
           continue;
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "#ffffffdf";
+        ctx.lineWidth = 3.2;
+        ctx.strokeStyle = "#f4f1e8ee";
         ctx.strokeText(l.text, l.x, l.y);
-        ctx.fillStyle = l.weight === 3 ? "#32708a" : l.weight >= 4 ? "#455e55" : "#76786b";
+        ctx.fillStyle = l.weight === 3 ? "#35728c" : l.weight >= 4 ? "#4a6258" : "#787d71";
         ctx.fillText(l.text, l.x, l.y);
         seen.add(l.text);
         used.push([l.x, l.y, half]);

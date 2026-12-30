@@ -118,3 +118,15 @@ In the reply form, turn off tiles, enter each city as `城市：<name>` and put 
 ```
 
 白云山 had competing reference points in Guangzhou. 喜洲古镇 and 日光岩 were absent as typed. All three remained editable and unplaced. No open test failures. Physical touch, real-world pin accuracy, external AI behavior and full M5 acceptance remain unverified. Next, compare a user-supplied guide and a real external reply with the imported stops, paying particular attention to branches of the same business and cross-city days.
+
+## 统一外部 AI 入口与 JSON 提示词归位 · 2026-12-30
+
+基于 `rescue/studio` 的 `ca6d3e3` 工作树，消除首页两个割裂的外部 AI 弹窗：
+
+- 首页移除独立的「和 AI 一起规划」卡片，「其他开始方式」保留对称的「打开示例行程」与「导入已有行程」。
+- 主弹窗「整理我的攻略」（`Guidebook.tsx`）新增「从零商量」标签页，先复制商讨提示词与外部 AI 聊定方案，再一键复制轻文本路线整理要求并进入「2 · 粘贴 AI 回复」本地编译与匹配坐标，全程不混入其他标签页暂存的文本素材。
+- 原两阶段完整 TripSpec JSON 提示词（含中英文切换与无剪贴板回退）收归「导入已有行程」（`Start.tsx` 的 `ImportPanel`）底部的折叠高级项，保留含预算、交通与预约明细的完整文件生成通道。
+- UI 与交互打磨：修复首页双列卡片在桌面/平板下的 3 列遗留错位与封面插画遮罩对比度，升级已有草稿「继续编辑」书签摘要条；拉开攻略弹窗顶部步骤条与素材分段槽的层级，新增「填入示例攻略」一键体验与实时字数统计；统一工作台时间线序号圆标与地图标记点（含必去琥珀色与选中双环），弱化未悬停时的拖拽手柄噪音，区分普通提醒与阻断错误的语义胶囊，新增空白日引导卡片、右侧详情面板「上一站 / 下一站」快捷切换及桌面 `Escape` 一键收起详情，并定制模态框过渡与浏览器原生表面样式。
+- 「交给 AI 继续调整」往返闭环升级：在 `ContinueChat.tsx` 与 `Guidebook.tsx` 之间抽取共享的 `OutlinePaste` 视图，单弹窗内打通 `1 · 复制修改要求` ⇄ `2 · 粘贴 AI 回复` 闭环，新增上下文感知的快捷调整建议胶囊与日程标题栏「AI 调整路线」就近入口；`compileOutline`（`packages/importer/src/outline.ts`）自动提取前后带有对话寒暄的唯一闭合路线代码块，无围栏混合回复可在弹窗内一键剔除额外说明行；`handoff.ts` 新增同城同名站点的已核实坐标、排期时间、预约、保护状态、费用、参考来源及全程预算/同行人继承（默认勾选，可手动取消），并在导入预览（`Start.tsx`）展示本次增删/移入备选对比摘要与必去/已预约/已锁定站点的移除预警。
+- 提示词、地名定位与全面 UI 升级：`guidebookPrompt` 引导外部 AI 输出可一键复制的 ```` ```text ```` 代码块；`compileOutline` 兼容 Markdown 行尾硬换行反斜杠 `\`、转义 `\*` 及 `txt/plain/plaintext` 围栏；升级本机地名后缀/前缀容错（保护分馆/馆区与数字编号防误标）并接入免 Key 的 Photon（OpenStreetMap）在线地名补全（默认开启，取消勾选「显示全球底图」时同步关闭回到纯离线，站点查地名框亦支持手动联网搜索）；统一 Design Token 与对比度（4 处低对比度跨越 WCAG AA 4.5:1）、调和全球底图暖纸松绿配色、修复西湖移动端标签遮挡与 >1km 比例尺硬编码、重构移动端工作区与首页响应构图、分块重设计右侧详情面板并渐进折叠轻量行程的预约与保护项。
+- 验证结果：`pnpm check`（Prettier、ESLint、TypeScript 及 30 个文件 265 项 Vitest 单测）、`pnpm --filter @slothtrip/studio build`、`pnpm test:e2e --reporter=line`（26 项 Chromium 端到端测试）与 10 次多视口 `impeccable detect`（全部退出码 0）均通过，剩余失败 0。下一步可按需在工作区补齐新建单笔费用的编辑入口或将 `rescue/studio` 合并入 `main`。

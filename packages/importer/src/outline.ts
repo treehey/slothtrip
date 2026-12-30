@@ -12,6 +12,39 @@ import { IMPORT_LIMITS } from "./limits.js";
 type OutlineResult = { ok: true; document: TripSpecDocument } | { ok: false; error: string };
 const invalid = (error: string) => ({ ok: false, error }) as const;
 
+const openFence = /^```(?:text|txt|plain(?:text)?|markdown|md)?\s*$/iu;
+const closeFence = /^```\s*$/u;
+const looksLikeRouteRow = (line: string) =>
+  /^(?:标题|城市|备选)\s*[:：]/u.test(line) ||
+  /^(?:第\s*\d+\s*天|d(?:ay)?\s*\d+)\s*(?:[（(][^()（）]+[）)])?\s*[:：]/iu.test(line) ||
+  (/→|->/u.test(line) && !/[:：]/u.test(line));
+
+function unwrapSingleFence(rows: string[]): string[] {
+  let open = -1;
+  let block: [number, number] | undefined;
+  for (const [i, raw] of rows.entries()) {
+    const trimmed = raw.trim();
+    if (open === -1) {
+      if (openFence.test(trimmed)) {
+        if (block) return rows;
+        open = i;
+      } else if (trimmed.startsWith("```")) {
+        return rows;
+      }
+    } else if (closeFence.test(trimmed)) {
+      block = [open, i];
+      open = -1;
+    } else if (trimmed.startsWith("```")) {
+      return rows;
+    }
+  }
+  if (open !== -1 || !block) return rows;
+  const [start, end] = block;
+  const outside = [...rows.slice(0, start), ...rows.slice(end + 1)];
+  if (outside.some((r) => looksLikeRouteRow(r.trim()))) return rows;
+  return rows.slice(start + 1, end);
+}
+
 // Compile a short, explicitly delimited itinerary. The output must still go through
 // runStructuredImport, including the isolated preview and user confirmation.
 export function compileOutline(source: string, startDate: string): OutlineResult {
@@ -31,14 +64,12 @@ export function compileOutline(source: string, startDate: string): OutlineResult
   const candidates: CandidateItem[] = [];
   let title = "";
   let city = "";
-  const rows = source.trim().split(/\r?\n/u);
-  if (/^```(?:text|markdown|md)?\s*$/iu.test(rows[0] ?? "") && rows.at(-1)?.trim() === "```") {
-    rows[0] = "";
-    rows.pop();
-  }
+  const rows = unwrapSingleFence(source.trim().split(/\r?\n/u));
   for (const [line, row] of rows.entries()) {
-    // Tolerate a Markdown heading or list marker around a whole row. Keep single * priorities.
+    // 兼容外部 AI 常见的 Markdown 标题、列表前缀、加粗及行尾硬换行反斜杠，保留单 * 必去标记。
     const text = row
+      .trim()
+      .replace(/\\$/u, "")
       .trim()
       .replace(/^(?:#{1,6}|[-+•*])\s+/u, "")
       .replace(/\*\*([^*]+)\*\*/gu, "$1")
@@ -78,7 +109,9 @@ export function compileOutline(source: string, startDate: string): OutlineResult
     const content = day?.[4] ?? pool?.[1] ?? text;
     if (!pool && content === "留白") continue;
     for (const segment of content.split(/→|->/u)) {
-      const part = /^(\*?)\s*([^【】*]+?)(?:【([^【】]+)】)?$/u.exec(segment.trim());
+      const part = /^(\*?)\s*([^【】*]+?)(?:【([^【】]+)】)?$/u.exec(
+        segment.trim().replace(/^\\\*/u, "*")
+      );
       const value = part?.[2]?.trim() ?? "";
       const position =
         /@(WGS84|GCJ02|BD09)\s*[(（]\s*(-?\d+(?:\.\d+)?)\s*[,，]\s*(-?\d+(?:\.\d+)?)\s*[)）]$/u.exec(

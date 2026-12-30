@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore, useEffect, useRef } from "react";
 import type { Geo } from "@slothtrip/schema";
 import { covered, fitsAtlas } from "./maps/atlas.js";
+import { usable } from "./maps/mercator.js";
 import { IMPORT_LIMITS } from "@slothtrip/importer";
 import { useStudio } from "./app/useStudio.js";
 import {
@@ -47,7 +48,12 @@ function SaveStatus() {
           idle: ""
         }[status];
   return (
-    <div role="status" className="save row">
+    <div
+      role="status"
+      className={
+        "save row" + (status === "failed" ? " is-failed" : status === "saved" ? " is-saved" : "")
+      }
+    >
       <Icon
         name={status === "saved" ? "check" : status === "failed" ? "alert" : "history"}
         size={15}
@@ -73,20 +79,23 @@ function TimelineStop({
   const { dispatch } = useStudio();
   const { item, transport, booking } = stop;
   const price = stop.costs.find((cost) => cost.id !== transport?.expenseId);
+  const mappedPin = covered(stop.place?.geo) || usable(stop.place?.geo);
   return (
     <li>
       {transport && (
         <div className="ride">
           <Icon name="car" size={15} />
-          {[
-            transport.title,
-            transport.durationMinutes != null ? transport.durationMinutes + " 分钟" : null,
-            transport.distanceKm != null ? transport.distanceKm + " km" : null,
-            transport.label,
-            transport.status === "current" ? "" : "待核对"
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          <span>
+            {[
+              transport.title,
+              transport.durationMinutes != null ? transport.durationMinutes + " 分钟" : null,
+              transport.distanceKm != null ? transport.distanceKm + " km" : null,
+              transport.label
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          {transport.status !== "current" && <span className="ride-stale">待核对</span>}
         </div>
       )}
       <div className="event">
@@ -94,8 +103,15 @@ function TimelineStop({
           {item.time.precision === "unscheduled" ? "第 " + position + " 站" : stop.time}
           <small>{stop.end ?? (stop.duration ? stop.duration + " 分钟" : "")}</small>
         </div>
-        <span className={`symbol ${stop.icon}`}>
-          {covered(stop.place?.geo) ? position : <Icon name={stop.icon} size={20} />}
+        <span
+          className={
+            `symbol ${stop.icon}` +
+            (mappedPin ? " mapped-pin" : "") +
+            (item.priority === "must" ? " must-pin" : "") +
+            (selected ? " active-pin" : "")
+          }
+        >
+          {mappedPin ? position : <Icon name={stop.icon} size={20} />}
         </span>
         <DragCard stop={stop} selected={selected}>
           <button
@@ -139,11 +155,18 @@ function Places({ plan }: { plan: PlanData }) {
       <p className="subtle">
         {fitsAtlas(plan.items.map((s) => s.place?.geo))
           ? "点编号或下方站点查看详情，拖动右侧手柄调整路线。"
-          : "全球地图使用 WGS84 坐标。点下方站点可查地名或补坐标，其他坐标系可查看相对方位。"}
+          : "点下方站点查看详情或补全位置，拖动右侧手柄即可调整游览顺序。"}
       </p>
-      {plan.items.map(({ item, place, placeLabel, time }, index) => {
+      {plan.items.map(({ item, place, time }, index) => {
         const pending =
           place && plan.issues.some((i) => i.placeId === place.id && i.severity === "error");
+        const extra = [
+          !place ? "尚未指定地点" : item.title !== place.name ? item.title : null,
+          time !== "待定" ? time : null,
+          item.notes && item.notes.length < 48 ? item.notes : null,
+          place?.address,
+          place?.geo && place.geo.crs && place.geo.crs !== "WGS84" ? `${place.geo.crs} 坐标` : null
+        ].filter(Boolean);
         return (
           <div key={item.id} className="place-row">
             <DragCard
@@ -155,28 +178,16 @@ function Places({ plan }: { plan: PlanData }) {
                 aria-pressed={state.selection.selectedItemId === item.id}
                 onClick={() => dispatch({ type: "select-item", itemId: item.id })}
               >
-                <span className="day-number">{String(index + 1).padStart(2, "0")}</span>
+                <span className={"day-number" + (item.priority === "must" ? " must-pin" : "")}>
+                  {String(index + 1).padStart(2, "0")}
+                </span>
                 <span>
-                  <strong>{place?.name ?? item.title}</strong>
-                  <small>
-                    {time}
-                    {!place
-                      ? " · 尚未指定地点"
-                      : item.title !== place.name
-                        ? " · " + item.title
-                        : ""}
-                  </small>
-                  {place && (
-                    <small>
-                      {[
-                        placeLabel,
-                        place.address,
-                        place.geo ? "坐标系 " + (place.geo.crs ?? "未知") : "缺少坐标"
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </small>
-                  )}
+                  <span className="stop-title">
+                    <strong>{place?.name ?? item.title}</strong>
+                    {item.priority === "must" && <span className="tag must">★ 必去</span>}
+                    {place && !place.geo && <span className="tag unlocated">待定位</span>}
+                  </span>
+                  {extra.length > 0 && <small>{extra.join(" · ")}</small>}
                 </span>
               </button>
             </DragCard>
@@ -270,7 +281,7 @@ function Versions({ close }: { close: () => void }) {
   const [error, fail] = useState(false);
   return (
     <>
-      <p>每次导入或恢复前，会自动保留上一份行程。最多保留最近 20 份。</p>
+      <p>每次导入或恢复前，都会自动备份当前行程，可随时换回。最多保留最近 20 份。</p>
       {!state.persistence.snapshots.length && <small>还没有历史版本。</small>}
       {state.persistence.snapshots.map((s) => (
         <div className="row between" key={s.id}>
@@ -350,7 +361,22 @@ export function Plan({
     pick(undefined);
   };
   const closeDetails = () => void dispatch({ type: "select-item" });
+  useEffect(() => {
+    if (!focused || isCompact || panel) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest("input,textarea,select,[contenteditable=true],[role=dialog]")
+      )
+        return;
+      dispatch({ type: "select-item" });
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [focused, isCompact, panel, dispatch]);
   const index = day ? days.indexOf(day) : 0;
+  const selectedIndex = selected ? items.indexOf(selected) : -1;
   const errors = plan.issues.filter((i) => i.severity === "error" || i.severity === "fatal").length;
   const inspector = selected ? (
     <Details key={selected.item.id} stop={selected} plan={plan}>
@@ -511,25 +537,33 @@ export function Plan({
             {extendFailed && (
               <p role="alert">无法添加一天，请检查行程结束日期与最后一天是否一致。</p>
             )}
-            <button className="review-link row" onClick={() => open("issues")}>
-              <Icon name="alert" />
-              行程检查<span>{errors ? errors + " 项待确认" : plan.issues.length + " 条提醒"}</span>
-            </button>
-            {demo ? (
-              <button className="link more-guides" onClick={() => open("notes")}>
-                <Icon name="book" size={16} />
-                看攻略原文
+            <div className="rail-utility">
+              <button
+                className={"review-link row" + (errors ? " has-errors" : "")}
+                onClick={() => open("issues")}
+              >
+                <Icon name="alert" />
+                行程检查
+                <span>{errors ? errors + " 项待确认" : plan.issues.length + " 条提醒"}</span>
               </button>
-            ) : (
-              <button className="link more-guides" onClick={() => startGuidebook()}>
-                <Icon name="ai" size={16} />
-                整理新攻略
-              </button>
-            )}
-            <button className="link more-guides chat-again" onClick={() => open("chat")}>
-              <Icon name="copy" size={16} />
-              交给 AI 继续改
-            </button>
+              <div className="rail-actions">
+                {demo ? (
+                  <button className="link more-guides" onClick={() => open("notes")}>
+                    <Icon name="book" size={16} />
+                    看攻略原文
+                  </button>
+                ) : (
+                  <button className="link more-guides" onClick={() => startGuidebook()}>
+                    <Icon name="ai" size={16} />
+                    整理新攻略
+                  </button>
+                )}
+                <button className="link more-guides chat-again" onClick={() => open("chat")}>
+                  <Icon name="copy" size={16} />
+                  交给 AI 继续改
+                </button>
+              </div>
+            </div>
           </aside>
           <section
             className={"schedule" + (mapMode ? " map-mode" : "")}
@@ -557,10 +591,16 @@ export function Plan({
                 </button>
               ) : (
                 day && (
-                  <button className="secondary" onClick={() => open("add")}>
-                    <Icon name="plus" size={16} />
-                    添加地点
-                  </button>
+                  <div className="row heading-actions">
+                    <button className="secondary" onClick={() => open("chat")}>
+                      <Icon name="ai" size={16} />
+                      AI 调整路线
+                    </button>
+                    <button className="secondary" onClick={() => open("add")}>
+                      <Icon name="plus" size={16} />
+                      添加地点
+                    </button>
+                  </div>
                 )
               )}
             </div>
@@ -584,7 +624,7 @@ export function Plan({
             {state.selection.mode === "map" ? (
               <Places plan={plan} />
             ) : (
-              <>
+              items.length > 0 && (
                 <ol className="timeline" aria-label="当天安排">
                   {items.map((stop, i) => (
                     <TimelineStop
@@ -595,10 +635,23 @@ export function Plan({
                     />
                   ))}
                 </ol>
-              </>
+              )
             )}
-            {!items.length && state.selection.mode === "map" && (
-              <p className="empty">这一天还没有安排。</p>
+            {!items.length && !all && (
+              <div className="empty-day">
+                <p>这一天还没有安排，可以留白慢逛，也可以先加一个想去的地方。</p>
+                {day && (
+                  <div className="actions">
+                    <button className="secondary" onClick={() => open("add")}>
+                      <Icon name="plus" size={16} />
+                      添加第一个地点
+                    </button>
+                    {plan.candidates.length > 0 && (
+                      <span className="subtle">或从备选行程中挑选加入</span>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
             <div className="row between subtotal">
               <span className="row">
@@ -611,11 +664,55 @@ export function Plan({
           <aside className="dock">
             {selected && !isCompact ? (
               <section className="inspector" key={selected.item.id}>
-                <div className="row between">
-                  <h3>项目详情</h3>
-                  <button className="plain" aria-label="收起详情" onClick={closeDetails}>
-                    <Icon name="close" />
-                  </button>
+                <div className="row between inspector-head">
+                  <div>
+                    <h3>项目详情</h3>
+                    <small className="inspector-pos">
+                      第 {index + 1} 天 · 第 {selectedIndex + 1} / {items.length} 站
+                    </small>
+                  </div>
+                  <div className="row inspector-nav">
+                    {items.length > 1 && (
+                      <>
+                        <button
+                          className="plain"
+                          aria-label="上一站"
+                          title="上一站"
+                          disabled={selectedIndex <= 0}
+                          onClick={() =>
+                            dispatch({
+                              type: "select-item",
+                              itemId: items[selectedIndex - 1]!.item.id
+                            })
+                          }
+                        >
+                          <Icon name="up" size={16} />
+                        </button>
+                        <button
+                          className="plain"
+                          aria-label="下一站"
+                          title="下一站"
+                          disabled={selectedIndex >= items.length - 1}
+                          onClick={() =>
+                            dispatch({
+                              type: "select-item",
+                              itemId: items[selectedIndex + 1]!.item.id
+                            })
+                          }
+                        >
+                          <Icon name="down" size={16} />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      className="plain"
+                      aria-label="收起详情"
+                      title="收起详情，查看备选与预算 (Esc)"
+                      onClick={closeDetails}
+                    >
+                      <Icon name="close" />
+                    </button>
+                  </div>
                 </div>
                 {inspector}
               </section>
@@ -687,9 +784,7 @@ export function Plan({
           </aside>
         </main>
       </Arrange>
-      {panel === "chat" && (
-        <ContinueChat demo={demo} close={dismiss} paste={() => startGuidebook(true)} />
-      )}
+      {panel === "chat" && <ContinueChat demo={demo} close={dismiss} currentDayIndex={index} />}
       {panel === "notes" && (
         <Panel title="从攻略到路线" onClose={dismiss}>
           <p className="subtle">这是手工整理的演示。你的攻略可以由常用的 AI 按同样的方式整理。</p>

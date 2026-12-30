@@ -99,43 +99,43 @@ function decode(bytes: ArrayBuffer): Cell {
           )
         ) {
           key = /forest|wood/u.test(kind) ? 3 : 4;
-          fill = key === 3 ? "#c3dbb8" : "#d7e8c9";
+          fill = key === 3 ? "#cbe0c0" : "#dcebd0";
         } else if (/commercial|retail|hospital|school|university|industrial/u.test(kind)) {
           key = 2;
-          fill = "#eae3d9";
+          fill = "#efe9df";
         } else continue;
       } else if (id === "water") {
         key = 6;
-        fill = "#abd9e6";
+        fill = "#b7dee7";
       } else if (id === "waterway") {
         key = 7;
-        stroke = "#a5d3df";
+        stroke = "#aed7e1";
         size = kind === "river" ? 3 : 1.4;
       } else if (id === "building") {
         key = 8;
-        fill = "#e4dfd5";
+        fill = "#ebe5da";
       } else if (id === "transportation") {
         if (feature.type !== 2 || p.brunnel === "tunnel") continue;
         if (kind === "rail" || kind === "transit") {
           key = 10;
-          stroke = "#c8c3bd";
-          size = 1.4;
+          stroke = "#cfc9be";
+          size = 1.3;
         } else if (/motorway|trunk|primary/u.test(kind)) {
           key = 16;
-          stroke = "#fbdb96";
-          size = 5;
+          stroke = "#f4e1b8";
+          size = 4.6;
         } else if (/secondary|tertiary/u.test(kind)) {
           key = 14;
-          stroke = "#fffdf3";
-          size = 4;
+          stroke = "#fdfbf5";
+          size = 3.6;
         } else if (/minor|residential|unclassified|service/u.test(kind)) {
           key = 12;
-          stroke = "#fff";
-          size = 2.3;
+          stroke = "#faf7f0";
+          size = 2;
         } else if (/path|track|footway|pedestrian/u.test(kind)) {
           key = 11;
-          stroke = "#fffdf8";
-          size = 1.1;
+          stroke = "#f7f3ea";
+          size = 1;
         } else continue;
       } else continue;
       if (fill && feature.type !== 3) continue;
@@ -192,11 +192,11 @@ export function paint(
       ctx.fill(shape.path);
     } else if (shape.stroke) {
       ctx.lineWidth = shape.size / Math.sqrt(scale);
-      if (shape.size >= 4) {
-        ctx.strokeStyle = "#d9cdbb";
-        ctx.lineWidth += 1.6 / scale;
+      if (shape.size >= 3.5) {
+        ctx.strokeStyle = "#e2d7c4";
+        ctx.lineWidth += 1.4 / scale;
         ctx.stroke(shape.path);
-        ctx.lineWidth -= 1.6 / scale;
+        ctx.lineWidth -= 1.4 / scale;
       }
       ctx.strokeStyle = shape.stroke;
       ctx.stroke(shape.path);

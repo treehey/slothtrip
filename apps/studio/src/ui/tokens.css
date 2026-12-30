@@ -1,11 +1,22 @@
 @theme {
-  --color-trip-ink: #15201d;
+  --color-trip-ink: #162e28;
   --color-trip-surface: #ffffff;
-  --color-trip-canvas: #f2f5f1;
-  --color-trip-accent: #315a43;
+  --color-trip-canvas: #f8f9f5;
+  --color-trip-accent: #17624e;
   --radius-trip-control: 0.75rem;
 }
 
 :root {
-  --trip-focus-ring: 0 0 0 3px rgb(49 90 67 / 35%);
+  --ink: #162e28;
+  --accent: #17624e;
+  --accent-strong: #104c3d;
+  --paper: #f8f9f5;
+  --paper-warm: #f6efd9;
+  --surface: #ffffff;
+  --surface-tint: #eef5ef;
+  --line: #d9e2dc;
+  --muted: #4e625a;
+  --serif:
+    "STZhongsong", "Songti SC", "Noto Serif SC", "Source Han Serif SC", "Kaiti SC", Georgia, serif;
+  --trip-focus-ring: 0 0 0 3px rgb(23 98 78 / 24%);
 }

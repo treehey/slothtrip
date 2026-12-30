@@ -93,4 +93,11 @@ describe("external AI outline and local name matching", () => {
     expect(prompt).not.toContain("攻略截图");
     expect(prompt).toContain("城市：");
   });
+  it("strips generic venue suffixes within a known city without downgrading named branches", () => {
+    const d = compile("城市：杭州\n第1天：德寿宫遗址博物馆 → 浙江省博物馆之江馆区 → 灵隐寺风景区");
+    expect(d.places[0]?.geo?.latitude).toBeCloseTo(30.241, 2);
+    expect(d.places[1]?.geo).toBeUndefined();
+    expect(d.places[2]?.geo?.latitude).toBeCloseTo(30.2428, 2);
+    expect(db.options("德寿宫遗址博物馆", db.city("杭州"), "杭州").length).toBeGreaterThan(0);
+  });
 });

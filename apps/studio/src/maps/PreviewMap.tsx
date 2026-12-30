@@ -8,9 +8,22 @@ import { fitsAtlas } from "./atlas.js";
 import { mercator, worldBounds, worldView, usable } from "./mercator.js";
 import { WorldSurface, WorldCredit } from "./WorldSurface.js";
 import { atlasSource } from "./gazetteer.js";
+import { osmCreditUrl } from "./onlineGeocode.js";
 import "./world.css";
 
-export function PreviewMap({ draft, enabled }: { draft: WorkspaceDocument; enabled: boolean }) {
+export function PreviewMap({
+  draft,
+  enabled,
+  onOnlineLookup,
+  onlineBusy = false,
+  onlineNote = ""
+}: {
+  draft: WorkspaceDocument;
+  enabled: boolean;
+  onOnlineLookup?: () => void;
+  onlineBusy?: boolean;
+  onlineNote?: string;
+}) {
   const days = selectOrderedDays(draft);
   const [which, select] = useState(0);
   const viewport = useRef<HTMLDivElement>(null);
@@ -25,7 +38,7 @@ export function PreviewMap({ draft, enabled }: { draft: WorkspaceDocument; enabl
   );
   const missing = items.filter((s) => !s.geo);
   const used = items.filter((s) => s.i === which);
-  const height = 218;
+  const height = 196;
   const pts = used.map((s) => (usable(s.geo) ? mercator(s.geo) : undefined));
   const bounds = pts.flatMap((p) => (p ? [p] : []));
   const draw = enabled && bounds.length > 0 && !fitsAtlas(items.map((s) => s.geo));
@@ -42,6 +55,10 @@ export function PreviewMap({ draft, enabled }: { draft: WorkspaceDocument; enabl
     return () => observer.disconnect();
   }, [draw]);
   const canMap = enabled && items.some((s) => usable(s.geo)) && !fitsAtlas(items.map((s) => s.geo));
+  const allUnlocated = Object.values(draft.placesById).filter((p) => !p.geo);
+  const usedOsm = Object.values(draft.placesById).some((p) =>
+    p.sources?.some((s) => s.title?.startsWith("OpenStreetMap · Photon"))
+  );
   return (
     <div className="geo-review">
       {canMap && (
@@ -101,13 +118,45 @@ export function PreviewMap({ draft, enabled }: { draft: WorkspaceDocument; enabl
       )}
       {missing.length > 0 && (
         <div className="unlocated-note">
-          待定位 {missing.length} 站 ·{" "}
-          {missing
-            .slice(0, 4)
-            .map((p) => p.title)
-            .join("、")}
-          {missing.length > 4 ? "等" : ""}。导入后可以查地名或选点。
+          <div>
+            待定位 {missing.length} 站 ·{" "}
+            {missing
+              .slice(0, 4)
+              .map((p) => p.title)
+              .join("、")}
+            {missing.length > 4 ? "等" : ""}。导入后可以查地名或选点。
+          </div>
+          {onOnlineLookup && allUnlocated.length > 0 && (
+            <button
+              type="button"
+              className="secondary"
+              disabled={onlineBusy}
+              onClick={onOnlineLookup}
+            >
+              {onlineBusy
+                ? onlineNote || "正在联网补全地名…"
+                : "联网补全待定位地点（OpenStreetMap）"}
+            </button>
+          )}
         </div>
+      )}
+      {!missing.length && onOnlineLookup && allUnlocated.length > 0 && (
+        <div className="unlocated-note">
+          <div>备选中有 {allUnlocated.length} 处待定位地点。</div>
+          <button
+            type="button"
+            className="secondary"
+            disabled={onlineBusy}
+            onClick={onOnlineLookup}
+          >
+            {onlineBusy ? onlineNote || "正在联网补全地名…" : "联网补全备选地点（OpenStreetMap）"}
+          </button>
+        </div>
+      )}
+      {!onlineBusy && onlineNote && (
+        <small className="geo-source" role="status">
+          {onlineNote}
+        </small>
       )}
       {Object.values(draft.placesById).some(
         (p) => p.match_status === "auto_matched" && !fitsAtlas([p.geo])
@@ -121,7 +170,17 @@ export function PreviewMap({ draft, enabled }: { draft: WorkspaceDocument; enabl
           <a href={atlasSource} target="_blank" rel="noreferrer">
             Atlas of China
           </a>
-          （CC BY 4.0）。
+          （CC BY 4.0）
+          {usedOsm && (
+            <>
+              ，在线补全取自{" "}
+              <a href={osmCreditUrl} target="_blank" rel="noreferrer">
+                OpenStreetMap
+              </a>
+              （Photon）
+            </>
+          )}
+          。
         </small>
       )}
     </div>

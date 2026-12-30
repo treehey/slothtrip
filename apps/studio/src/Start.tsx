@@ -10,6 +10,7 @@ import { Landscape } from "./ui/Landscape.js";
 import { Panel } from "./ui/Panel.js";
 import type { StudioIntent } from "./app/contracts.js";
 import { studioLink } from "./app/links.js";
+import { diffItinerary } from "./app/handoff.js";
 import { PreviewMap } from "./maps/PreviewMap.js";
 
 export function Landing({
@@ -17,10 +18,11 @@ export function Landing({
   open
 }: {
   resume: () => void;
-  open: (which: "ai" | "file" | "example" | "guidebook" | "reply") => void;
+  open: (which: "file" | "example" | "guidebook" | "reply") => void;
 }) {
   const { state } = useStudio();
-  const trip = state.workspace.record?.domain.trip;
+  const domain = state.workspace.record?.domain;
+  const trip = domain?.trip;
   return (
     <div className="landing">
       <header className="row between">
@@ -31,10 +33,18 @@ export function Landing({
         </span>
       </header>
       <main>
-        {trip && (
+        {domain && trip && (
           <button className="resume row between" onClick={resume}>
-            <strong>继续编辑 {trip.title}</strong>
-            <Icon name="arrow" />
+            <span className="resume-meta">
+              <strong>继续编辑 {trip.title}</strong>
+              <small>
+                {domain.dayOrder.length} 天 · {Object.keys(domain.itemsById).length} 项安排 ·{" "}
+                {trip.start_date} 起
+              </small>
+            </span>
+            <span className="resume-cta row">
+              继续规划 <Icon name="arrow" size={16} />
+            </span>
           </button>
         )}
         <section className="cover">
@@ -45,7 +55,7 @@ export function Landing({
             </span>
             <h1>把攻略变成路线</h1>
             <p>
-              把收藏的攻略交给常用的 AI，
+              把收藏的攻略交给常用的 AI，或从零商量方案，
               <br />
               把回复贴回来，在地图上调整每一天。
             </p>
@@ -76,23 +86,13 @@ export function Landing({
             </span>
             <Icon name="right" />
           </button>
-          <button className="entry" onClick={() => open("ai")}>
-            <span className="tile gold">
-              <Icon name="ai" size={26} />
-            </span>
-            <span>
-              <b>和 AI 一起规划</b>
-              <small>复制提示词，和 AI 商量行程</small>
-            </span>
-            <Icon name="right" />
-          </button>
           <button className="entry" onClick={() => open("file")}>
             <span className="tile">
               <Icon name="folder" size={25} />
             </span>
             <span>
               <b>导入已有行程</b>
-              <small>打开文件，或粘贴 AI 生成的行程</small>
+              <small>打开文件、粘贴 JSON，或用 AI 生成完整文件</small>
             </span>
             <Icon name="right" />
           </button>
@@ -153,13 +153,13 @@ function CopyButton({
     </>
   );
 }
-export function Guide({ close, enter }: { close: () => void; enter: () => void }) {
+function JsonPromptGuide() {
   const [language, setLanguage] = useState<PromptLanguage>("zh-CN");
   const [second, step] = useState(false);
   const phase = second ? "generate" : "discuss";
   const prompt = planningPrompt(phase, language);
   return (
-    <Panel title="和 AI 一起规划" onClose={close}>
+    <div className="json-guide-body">
       <div className="row between">
         <span className="eyebrow">{second ? "02" : "01"} / 02</span>
         <select
@@ -171,11 +171,11 @@ export function Guide({ close, enter }: { close: () => void; enter: () => void }
           <option value="en">English</option>
         </select>
       </div>
-      <h3>{second ? "生成可编辑的行程" : "先商量一份旅行方案"}</h3>
+      <b>{second ? "生成可编辑的 TripSpec JSON" : "先商量一份旅行方案"}</b>
       <p>
         {second
-          ? "回到同一个 AI 对话，粘贴生成指令。拿到完整的 JSON 后，回到这里导入。"
-          : "把提示词粘贴到常用的 AI，告诉它日期、同行人数和偏好。对日程满意后，再进入下一步。"}
+          ? "回到同一个 AI 对话，粘贴生成指令。拿到完整的 JSON 后，粘贴到上方输入框预览。"
+          : "若只需排每日路线，推荐回首页点「整理我的攻略」。需要一次性生成含预算、交通和预约明细的完整文件时，先复制提示词与 AI 商定方案。"}
       </p>
       <blockquote>
         {prompt.content.split("\n\n{")[0]?.split("\n\n- Output")[0]?.slice(0, 340)}
@@ -185,8 +185,8 @@ export function Guide({ close, enter }: { close: () => void; enter: () => void }
       <div className="actions">
         <CopyButton key={prompt.id} phase={phase} language={language} content={prompt.content} />
         {second ? (
-          <button className="secondary" onClick={enter}>
-            导入生成结果 <Icon name="arrow" />
+          <button className="secondary" onClick={() => step(false)}>
+            返回商讨
           </button>
         ) : (
           <button className="secondary" onClick={() => step(true)}>
@@ -194,16 +194,7 @@ export function Guide({ close, enter }: { close: () => void; enter: () => void }
           </button>
         )}
       </div>
-      {second ? (
-        <button className="link" onClick={() => step(false)}>
-          返回商讨
-        </button>
-      ) : (
-        <button className="link" onClick={enter}>
-          我已有行程，直接导入
-        </button>
-      )}
-    </Panel>
+    </div>
   );
 }
 
@@ -211,25 +202,41 @@ export function ImportPanel({
   close,
   done,
   outline = false,
+  compareExisting = false,
   showMap = false,
-  catalogError = false
+  catalogError = false,
+  onOnlineLookup,
+  onlineBusy = false,
+  onlineNote = ""
 }: {
   close: () => void;
   done: () => void;
   outline?: boolean;
+  compareExisting?: boolean;
   showMap?: boolean;
   catalogError?: boolean;
+  onOnlineLookup?: () => void;
+  onlineBusy?: boolean;
+  onlineNote?: string;
 }) {
   const { state, dispatch } = useStudio();
   const [text, setText] = useState("");
   const [error, fail] = useState("");
   const [reading, setReading] = useState(false);
   const p = state.import.preview;
-  const busy = reading || ["reading", "committing"].includes(state.import.phase);
+  const busy = reading || onlineBusy || ["reading", "committing"].includes(state.import.phase);
   const open = p?.issues.filter((i) => i.status === "open") ?? [];
   const blocked = p?.status === "blocked";
   const copy = p?.repairPrompt;
   const draft = outline ? p?.normalizedCandidate : undefined;
+  const currentDomain = state.workspace.record?.domain;
+  const diff =
+    compareExisting && draft && currentDomain && !blocked
+      ? diffItinerary(currentDomain, draft)
+      : undefined;
+  const movedStops = diff?.removed.filter((r) => r.movedToCandidates) ?? [];
+  const droppedStops = diff?.removed.filter((r) => !r.movedToCandidates) ?? [];
+  const flaggedStops = diff?.removed.filter((r) => r.tags.length > 0) ?? [];
   async function send(intent: StudioIntent) {
     fail("");
     const outcome = await dispatch(intent);
@@ -306,6 +313,10 @@ export function ImportPanel({
             </button>
             <span className="subtle">确认后才会替换当前行程</span>
           </div>
+          <details className="json-guide">
+            <summary>用 AI 生成完整 TripSpec JSON（含预算与交通明细）</summary>
+            <JsonPromptGuide />
+          </details>
         </>
       ) : (
         <>
@@ -330,10 +341,79 @@ export function ImportPanel({
               )}
             </small>
           </div>
+          {diff && (
+            <div className="diff-summary">
+              <b>本次调整对比</b>
+              <ul>
+                {diff.fromDays !== diff.toDays && (
+                  <li>
+                    行程天数：{diff.fromDays} 天 → {diff.toDays} 天
+                  </li>
+                )}
+                {diff.added.length > 0 && (
+                  <li>
+                    新增 {diff.added.length} 站：{diff.added.slice(0, 6).join("、")}
+                    {diff.added.length > 6 ? "等" : ""}
+                  </li>
+                )}
+                {movedStops.length > 0 && (
+                  <li>
+                    退回备选 {movedStops.length} 站：
+                    {movedStops
+                      .slice(0, 5)
+                      .map((r) => r.title)
+                      .join("、")}
+                    {movedStops.length > 5 ? "等" : ""}
+                  </li>
+                )}
+                {droppedStops.length > 0 && (
+                  <li>
+                    移除 {droppedStops.length} 站：
+                    {droppedStops
+                      .slice(0, 5)
+                      .map((r) => r.title)
+                      .join("、")}
+                    {droppedStops.length > 5 ? "等" : ""}
+                  </li>
+                )}
+                {!diff.added.length && !diff.removed.length && (
+                  <li>
+                    {diff.reorderedOrMoved
+                      ? "站点未增减，已按新版调整分天或游览顺序"
+                      : "正式日程的站点与顺序未变"}
+                  </li>
+                )}
+                {diff.keptScheduledCount > 0 && (
+                  <li>已沿用 {diff.keptScheduledCount} 站的已有时间、预约或费用设置</li>
+                )}
+              </ul>
+            </div>
+          )}
+          {flaggedStops.length > 0 && (
+            <div className="callout warn" role="status">
+              注意：原行程中的
+              {flaggedStops
+                .map(
+                  (r) =>
+                    `「${r.title}（${r.tags.join(" / ")}）」` +
+                    (r.movedToCandidates ? "已退回备选" : "不在新版日程中")
+                )
+                .join("、")}
+              ，请核对无误后再确认替换。
+            </div>
+          )}
           {catalogError && (
             <p role="alert">地名库未能载入。已保留站点和已有坐标，可返回重试或稍后补位置。</p>
           )}
-          {draft && <PreviewMap draft={draft} enabled={showMap} />}
+          {draft && (
+            <PreviewMap
+              draft={draft}
+              enabled={showMap}
+              onOnlineLookup={onOnlineLookup}
+              onlineBusy={onlineBusy}
+              onlineNote={onlineNote}
+            />
+          )}
           {draft && (
             <ul className="preview-days">
               {Object.values(draft.placesById).some((p) => p.geo) && (

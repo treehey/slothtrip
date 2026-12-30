@@ -13,6 +13,35 @@ export function normalize(value: string) {
     .toLowerCase()
     .replace(/[\s·・.,，。'’()（）-]/gu, "");
 }
+// 含明确分馆、出入口或车站标识时不做泛指后缀裁剪，防止误匹配到主馆或无关站点。
+const specificBranchPattern =
+  /(?:馆区|分馆|分院|分店|新馆|旧馆|东区|西区|南区|北区|主楼|东门|西门|南门|北门|入口|出口|站)$/u;
+export function stripPlaceSuffixes(value: string): string[] {
+  const clean = value.trim();
+  if (!clean || specificBranchPattern.test(clean)) return [];
+  const out: string[] = [];
+  const add = (candidate: string) => {
+    const trimmed = candidate.trim();
+    if (trimmed.length >= 2 && trimmed !== clean && !out.includes(trimmed)) out.push(trimmed);
+  };
+  if (/遗址博物馆$/u.test(clean)) {
+    add(clean.replace(/博物馆$/u, ""));
+    add(clean.replace(/遗址博物馆$/u, ""));
+  }
+  const withoutVenue = clean.replace(
+    /(?:风景名胜区|旅游度假区|生态旅游区|风景旅游区|旅游景区|风景区|景区|历史文化街区|历史文化保护区|历史保护街区|历史街区)$/u,
+    ""
+  );
+  add(withoutVenue);
+  if (/街区$/u.test(clean) && clean.length >= 5) {
+    add(clean.replace(/街区$/u, ""));
+  }
+  if (/(?:国家)?(?:湿地公园|森林公园|地质公园)$/u.test(clean)) {
+    add(clean.replace(/国家(?=湿地公园|森林公园|地质公园)/u, ""));
+    add(clean.replace(/(?:国家)?(湿地|森林|地质)公园$/u, "$1"));
+  }
+  return out;
+}
 export function distance(a: Geo, b: Geo) {
   const rad = Math.PI / 180;
   return (
@@ -78,22 +107,46 @@ export function indexPlaces(rows: Entry[]) {
   function matches(name: string, area?: string) {
     const literal = exact(name);
     if (literal.length || !area || !city(area)) return literal;
-    // Only remove a city repeated verbatim in a stop on the same itinerary day.
-    // Keep complete names such as 巴黎圣母院 and never strip a different city's name.
+    // 仅在已知明确城市范围时，去掉重复的城市前缀或常见景区/遗址后缀。
+    // 保留如「巴黎圣母院」的完整地名，不裁剪其他城市名，也不降级带分馆/馆区标识的地名。
     const prefix = normalize(area).replace(/市$/u, "");
     const label = normalize(name);
-    if (prefix.length < 2 || !label.startsWith(prefix)) return literal;
-    return exact(label.slice(prefix.length).replace(/^市/u, ""));
+    const trimmed =
+      prefix.length >= 2 && label.startsWith(prefix)
+        ? label.slice(prefix.length).replace(/^市/u, "")
+        : "";
+    if (trimmed) {
+      const stripped = exact(trimmed);
+      if (stripped.length) return stripped;
+    }
+    for (const candidate of [
+      ...stripPlaceSuffixes(name),
+      ...(trimmed ? stripPlaceSuffixes(trimmed) : [])
+    ]) {
+      const hits = exact(candidate);
+      if (hits.length) return hits;
+    }
+    return literal;
   }
   function options(name: string, center?: Geo, area?: string) {
     const hits = matches(name, area);
-    const query = normalize(name);
-    if (!hits.length && query.length >= 2) {
-      for (const [key, rows] of names) {
-        if (key.includes(query)) {
-          hits.push(...rows.map(describe));
-          if (hits.length > 70) break;
+    const queries = [normalize(name), ...stripPlaceSuffixes(name).map(normalize)].filter(
+      (q, i, list) => q.length >= 2 && list.indexOf(q) === i
+    );
+    if (!hits.length) {
+      for (const query of queries) {
+        const direct = exact(query);
+        if (direct.length) {
+          hits.push(...direct);
+          break;
         }
+        for (const [key, rows] of names) {
+          if (key.includes(query)) {
+            hits.push(...rows.map(describe));
+            if (hits.length > 70) break;
+          }
+        }
+        if (hits.length) break;
       }
     }
     return order(hits, center)

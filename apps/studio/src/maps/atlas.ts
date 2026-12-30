@@ -5,8 +5,20 @@ export const atlasUrl = new URL("./west-lake.json", import.meta.url).href;
 export const creditUrl = "https://www.openstreetmap.org/copyright";
 
 const gazetteer = new Map(Object.entries(names));
+const lakeBranchPattern = /(?:馆区|分馆|分院|分店|新馆|旧馆|东门|西门|南门|北门|入口|出口|站)$/u;
 export function lookup(name: string): Geo | undefined {
-  const pair = gazetteer.get(name.trim()) ?? gazetteer.get(name.trim().replace(/^杭州市?/u, ""));
+  const clean = name.trim();
+  const stripped = clean.replace(/^杭州市?/u, "");
+  let pair = gazetteer.get(clean) ?? gazetteer.get(stripped);
+  if (!pair && stripped && !lakeBranchPattern.test(stripped)) {
+    const withoutVenue = stripped.replace(/(?:风景名胜区|旅游景区|风景区|景区)$/u, "");
+    if (withoutVenue.length >= 2) pair = gazetteer.get(withoutVenue);
+    // 兼容如「德寿宫遗址博物馆」命中西湖表内唯一的「南宋德寿宫遗址博物馆」。
+    if (!pair && stripped.length >= 4) {
+      const suffixHits = [...gazetteer.entries()].filter(([key]) => key.endsWith(stripped));
+      if (suffixHits.length === 1) pair = suffixHits[0]![1];
+    }
+  }
   if (!pair) return;
   return { latitude: pair[0]!, longitude: pair[1]!, crs: "WGS84", source: "imported" };
 }

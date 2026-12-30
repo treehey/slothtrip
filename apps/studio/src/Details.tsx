@@ -298,139 +298,161 @@ export function Details({
     fail((await dispatch(intent)).status !== "accepted");
   }
   const sources = [...(item.sources ?? []), ...(place?.sources ?? [])];
+  const hasBookingOrProtection = Boolean(
+    item.booking?.status || (item.protection && item.protection !== "normal") || costs.length > 0
+  );
   return (
     <div className="stack details">
-      <label>
-        项目名称
-        <input
-          value={emptyTitle ? "" : item.title}
-          onFocus={(e) => {
-            e.currentTarget.dataset.edit = crypto.randomUUID();
-          }}
-          onBlur={() => setEmptyTitle(false)}
-          required
-          onChange={(e) => {
-            setEmptyTitle(!e.target.value.trim());
-            if (e.target.value.trim())
-              void save({
-                type: "update-item-field",
-                itemId: item.id,
-                field: "title",
-                editId: e.currentTarget.dataset.edit,
-                value: e.target.value
-              });
-          }}
-        />
-      </label>
-      {place && (
-        <div className="row subtle">
-          <Icon name="pin" size={15} />
-          {place.name} · {stop.placeLabel}
-        </div>
-      )}
-      <button
-        className="link must-toggle"
-        aria-pressed={item.priority === "must"}
-        onClick={() =>
-          save({
-            type: "update-item-field",
-            field: "priority",
-            itemId: item.id,
-            value: item.priority === "must" ? "want" : "must"
-          })
-        }
-      >
-        <Icon name="star" size={18} />
-        {item.priority === "must" ? "已标为必去" : "标为必去"}
-      </button>
-      {children}
-      <TimeFields
-        time={item.time}
-        change={(value) => void save({ type: "update-item-time", itemId: item.id, value })}
-      />
-      <div className="pair">
+      <div className="detail-card stack">
         <label>
-          预约状态
-          <select
-            aria-label="预约状态"
-            value={item.booking?.status ?? ""}
-            onChange={(e) => {
-              const status = e.target.value as Booking["status"];
-              void save({
-                type: "update-item-booking",
-                itemId: item.id,
-                value: {
-                  ...item.booking,
-                  status,
-                  required:
-                    status === "not_required"
-                      ? false
-                      : status === "to_book" || status === "booked"
-                        ? true
-                        : item.booking?.required
-                }
-              });
+          项目名称
+          <input
+            value={emptyTitle ? "" : item.title}
+            onFocus={(e) => {
+              e.currentTarget.dataset.edit = crypto.randomUUID();
             }}
-          >
-            {!item.booking?.status && (
-              <option disabled value="">
-                未设置
-              </option>
-            )}
-            {options(bookingNames)}
-          </select>
+            onBlur={() => setEmptyTitle(false)}
+            required
+            onChange={(e) => {
+              setEmptyTitle(!e.target.value.trim());
+              if (e.target.value.trim())
+                void save({
+                  type: "update-item-field",
+                  itemId: item.id,
+                  field: "title",
+                  editId: e.currentTarget.dataset.edit,
+                  value: e.target.value
+                });
+            }}
+          />
+          {emptyTitle && <small role="alert">名称不能为空，离开输入框后会恢复原名称。</small>}
         </label>
+        <div className="row between detail-meta">
+          {place && (
+            <span className="row subtle">
+              <Icon name="pin" size={15} />
+              {place.name}
+              {place.geo ? "" : " · 待定位"}
+            </span>
+          )}
+          <button
+            className="link must-toggle"
+            aria-pressed={item.priority === "must"}
+            onClick={() =>
+              save({
+                type: "update-item-field",
+                field: "priority",
+                itemId: item.id,
+                value: item.priority === "must" ? "want" : "must"
+              })
+            }
+          >
+            <Icon name="star" size={16} />
+            {item.priority === "must" ? "已标为必去" : "标为必去"}
+          </button>
+        </div>
+        {children}
+      </div>
+      <div className="detail-card stack">
+        <b className="detail-heading">时间与备注</b>
+        <TimeFields
+          time={item.time}
+          change={(value) => void save({ type: "update-item-time", itemId: item.id, value })}
+        />
         <label>
-          保护状态
-          <select
-            value={item.protection ?? "normal"}
+          备注
+          <textarea
+            rows={2}
+            value={item.notes ?? ""}
+            onFocus={(e) => {
+              e.currentTarget.dataset.edit = crypto.randomUUID();
+            }}
+            placeholder="补充集合地点、注意事项…"
             onChange={(e) =>
               save({
                 type: "update-item-field",
                 itemId: item.id,
-                field: "protection",
-                value: e.target.value
+                field: "notes",
+                editId: e.currentTarget.dataset.edit,
+                value: e.target.value || undefined
               })
             }
-          >
-            {options(protections)}
-          </select>
+          />
         </label>
       </div>
-      {item.booking && (
-        <small>
-          {[
-            stop.booking,
-            stop.bookingLabel,
-            item.booking.deadline && "截止 " + item.booking.deadline,
-            item.booking.note
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </small>
-      )}
-      <label>
-        备注
-        <textarea
-          rows={2}
-          value={item.notes ?? ""}
-          onFocus={(e) => {
-            e.currentTarget.dataset.edit = crypto.randomUUID();
-          }}
-          placeholder="补充集合地点、注意事项…"
-          onChange={(e) =>
-            save({
-              type: "update-item-field",
-              itemId: item.id,
-              field: "notes",
-              editId: e.currentTarget.dataset.edit,
-              value: e.target.value || undefined
-            })
-          }
-        />
-      </label>
+      <details className="detail-group" open={hasBookingOrProtection}>
+        <summary>
+          预约与防误改
+          {item.booking?.status ? " · " + stop.booking : ""}
+        </summary>
+        <div className="stack detail-group-body">
+          <div className="pair">
+            <label>
+              预约状态
+              <select
+                aria-label="预约状态"
+                value={item.booking?.status ?? ""}
+                onChange={(e) => {
+                  const status = e.target.value as Booking["status"];
+                  void save({
+                    type: "update-item-booking",
+                    itemId: item.id,
+                    value: {
+                      ...item.booking,
+                      status,
+                      required:
+                        status === "not_required"
+                          ? false
+                          : status === "to_book" || status === "booked"
+                            ? true
+                            : item.booking?.required
+                    }
+                  });
+                }}
+              >
+                {!item.booking?.status && (
+                  <option disabled value="">
+                    未设置
+                  </option>
+                )}
+                {options(bookingNames)}
+              </select>
+            </label>
+            <label>
+              保护状态
+              <select
+                value={item.protection ?? "normal"}
+                onChange={(e) =>
+                  save({
+                    type: "update-item-field",
+                    itemId: item.id,
+                    field: "protection",
+                    value: e.target.value
+                  })
+                }
+              >
+                {options(protections)}
+              </select>
+            </label>
+          </div>
+          {item.booking ? (
+            <small>
+              {[
+                stop.booking,
+                stop.bookingLabel,
+                item.booking.deadline && "截止 " + item.booking.deadline,
+                item.booking.note
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </small>
+          ) : (
+            <small>设为「优先保留」或「锁定」，提醒自己在调整路线时不轻易改动这一站。</small>
+          )}
+        </div>
+      </details>
       {place && <Coordinates key={JSON.stringify(place.geo)} place={place} />}
-      {failure && <p role="alert">修改未应用，请检查输入。</p>}
+      {failure && <p role="alert">修改未能保存，请检查必填项或数值格式后重试。</p>}
       {costs.map((cost) => (
         <Cost key={cost.id} cost={cost} />
       ))}
