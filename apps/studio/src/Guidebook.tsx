@@ -1,6 +1,6 @@
-import { useState, useMemo, type ReactNode } from "react";
+import { useId, useState, useMemo, type ReactNode } from "react";
 import { loadPlaces, locate } from "./maps/gazetteer.js";
-import { locateOnline } from "./maps/onlineGeocode.js";
+import { locateOnline, lookupNotice } from "./maps/onlineGeocode.js";
 import { setWorldEnabled } from "./maps/preference.js";
 import { lookup, creditUrl, extractLakeNotes } from "./maps/atlas.js";
 import { compileOutline, IMPORT_LIMITS } from "@slothtrip/importer";
@@ -64,6 +64,7 @@ export function OutlinePaste({
   const [fallback, unavailable] = useState(false);
   const [online, connect] = useState(true);
   const [onlineLookup, setOnlineLookup] = useState(true);
+  const lookupHint = useId();
   const [onlineState, setOnlineState] = useState<"idle" | "done" | "failed">("idle");
   const [onlineNote, setOnlineNote] = useState("");
   const start = dateOverride ?? existingDate ?? nextSaturday();
@@ -286,18 +287,19 @@ export function OutlinePaste({
           />
           显示全球底图
         </label>
+        <small>OpenFreeMap 会收到可见区域的地图请求。取消勾选也会关闭下方的联网补全。</small>
         <label className="match-choice">
           <input
             type="checkbox"
             disabled={busy}
             checked={onlineLookup}
+            aria-describedby={lookupHint}
             onChange={(e) => setOnlineLookup(e.target.checked)}
           />
           本机未命中时联网补全地名（OpenStreetMap）
         </label>
-        <small>
-          优先本机匹配，仅发送未命中的单个地名到 OpenStreetMap，不上传日期、备注或完整行程，无需 API
-          Key。
+        <small id={lookupHint}>
+          {lookupNotice}只查询本机未匹配的地点，不发送行程日期或站点备注。
         </small>
       </div>
       {error && <p role="alert">{error}</p>}

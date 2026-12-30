@@ -2,9 +2,10 @@ import type { Geo, Place, TripSpecDocument } from "@slothtrip/schema";
 import { distance, normalize, stripPlaceSuffixes, type Catalog } from "./gazetteer.js";
 import { usable } from "./mercator.js";
 
-// 仅在用户主动勾选或点击联网查询时向 Photon (OpenStreetMap) 发送单个地名查询，不发送整份行程。
+// 批量补全逐个查询未命中的地名，手动查询也会使用可用的定位参考点。
 export const photonEndpoint = "https://photon.komoot.io/api/";
 export const osmCreditUrl = "https://www.openstreetmap.org/copyright";
+export const lookupNotice = "联网查询会向 Photon 发送地名，可能附带城市名、参考点坐标和搜索范围。";
 
 export interface OnlineHit {
   name: string;

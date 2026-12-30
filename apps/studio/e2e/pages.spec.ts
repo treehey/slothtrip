@@ -253,6 +253,36 @@ test("pastes a reply, keeps unknown places, edits the actual route and copies on
   expect(external.every((url) => !decodeURIComponent(url).includes("私密备注甲"))).toBe(true);
 });
 
+test("discloses the location sent to Photon and honors opt-out before a manual retry", async ({
+  page
+}) => {
+  const queries: URL[] = [];
+  await page.route("https://photon.komoot.io/**", (r) => {
+    queries.push(new URL(r.request().url()));
+    return r.fulfill({ json: { features: [] } });
+  });
+  await page.goto(base + "?guide=reply&studio-test=e2e-m4-lookup-notice");
+  await page
+    .getByLabel("每日路线")
+    .fill("城市：厦门\n第1天：鼓浪屿 @WGS84(24.4475,118.0619) → 未收录的小店甲【私人备注】");
+  const lookup = page.getByRole("checkbox", { name: /联网补全地名/ });
+  await expect(lookup).toHaveAccessibleDescription(/Photon.*地名.*参考点坐标.*搜索范围/);
+  await page.getByRole("checkbox", { name: "显示全球底图" }).uncheck();
+  await expect(lookup).not.toBeChecked();
+  await button(page, "预览路线").click();
+  const retry = button(page, "联网补全待定位地点（OpenStreetMap）");
+  await expect(retry).toHaveAccessibleDescription(/Photon.*参考点坐标/);
+  expect(queries).toHaveLength(0);
+  await retry.click();
+  await expect(page.getByRole("dialog")).toContainText("未找到更多匹配地点");
+  const params = queries[0]!.searchParams;
+  expect(params.get("q")).toBe("未收录的小店甲");
+  expect(params.get("lat")).toBe("24.4475");
+  expect(params.get("lon")).toBe("118.0619");
+  expect(params.has("bbox")).toBe(true);
+  expect(queries.every((url) => !decodeURIComponent(url.search).includes("私人备注"))).toBe(true);
+});
+
 test("an existing AI conversation never includes material hidden in the text tab and can opt out of the tile layer", async ({
   page,
   context

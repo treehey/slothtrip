@@ -1,4 +1,4 @@
-import { useState, useLayoutEffect, useRef } from "react";
+import { useId, useState, useLayoutEffect, useRef } from "react";
 import {
   selectOrderedDays,
   selectOrderedItemsForDay,
@@ -8,7 +8,7 @@ import { fitsAtlas } from "./atlas.js";
 import { mercator, worldBounds, worldView, usable } from "./mercator.js";
 import { WorldSurface, WorldCredit } from "./WorldSurface.js";
 import { atlasSource } from "./gazetteer.js";
-import { osmCreditUrl } from "./onlineGeocode.js";
+import { lookupNotice, osmCreditUrl } from "./onlineGeocode.js";
 import "./world.css";
 
 export function PreviewMap({
@@ -25,6 +25,7 @@ export function PreviewMap({
   onlineNote?: string;
 }) {
   const days = selectOrderedDays(draft);
+  const lookupHint = useId();
   const [which, select] = useState(0);
   const viewport = useRef<HTMLDivElement>(null);
   const [w, resize] = useState(462);
@@ -116,41 +117,38 @@ export function PreviewMap({
           {draw && <small>编号对应当天的路线顺序，虚线仅连接相邻地点。</small>}
         </>
       )}
-      {missing.length > 0 && (
+      {(missing.length > 0 || (onOnlineLookup && allUnlocated.length > 0)) && (
         <div className="unlocated-note">
-          <div>
-            待定位 {missing.length} 站 ·{" "}
-            {missing
-              .slice(0, 4)
-              .map((p) => p.title)
-              .join("、")}
-            {missing.length > 4 ? "等" : ""}。导入后可以查地名或选点。
-          </div>
-          {onOnlineLookup && allUnlocated.length > 0 && (
-            <button
-              type="button"
-              className="secondary"
-              disabled={onlineBusy}
-              onClick={onOnlineLookup}
-            >
-              {onlineBusy
-                ? onlineNote || "正在联网补全地名…"
-                : "联网补全待定位地点（OpenStreetMap）"}
-            </button>
+          {missing.length > 0 ? (
+            <div>
+              待定位 {missing.length} 站 ·{" "}
+              {missing
+                .slice(0, 4)
+                .map((p) => p.title)
+                .join("、")}
+              {missing.length > 4 ? "等" : ""}。导入后可以查地名或选点。
+            </div>
+          ) : (
+            <div>备选中有 {allUnlocated.length} 处待定位地点。</div>
           )}
-        </div>
-      )}
-      {!missing.length && onOnlineLookup && allUnlocated.length > 0 && (
-        <div className="unlocated-note">
-          <div>备选中有 {allUnlocated.length} 处待定位地点。</div>
-          <button
-            type="button"
-            className="secondary"
-            disabled={onlineBusy}
-            onClick={onOnlineLookup}
-          >
-            {onlineBusy ? onlineNote || "正在联网补全地名…" : "联网补全备选地点（OpenStreetMap）"}
-          </button>
+          {onOnlineLookup && allUnlocated.length > 0 && (
+            <>
+              <small id={lookupHint}>{lookupNotice}</small>
+              <button
+                type="button"
+                className="secondary"
+                aria-describedby={lookupHint}
+                disabled={onlineBusy}
+                onClick={onOnlineLookup}
+              >
+                {onlineBusy
+                  ? onlineNote || "正在联网补全地名…"
+                  : missing.length
+                    ? "联网补全待定位地点（OpenStreetMap）"
+                    : "联网补全备选地点（OpenStreetMap）"}
+              </button>
+            </>
+          )}
         </div>
       )}
       {!onlineBusy && onlineNote && (

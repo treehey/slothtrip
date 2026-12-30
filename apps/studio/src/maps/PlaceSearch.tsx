@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { Geo } from "@slothtrip/schema";
 import { loadPlaces, atlasSource, distance, type Hit } from "./gazetteer.js";
-import { osmCreditUrl, searchOnlinePlaces, type OnlineHit } from "./onlineGeocode.js";
+import { lookupNotice, osmCreditUrl, searchOnlinePlaces, type OnlineHit } from "./onlineGeocode.js";
 
-// 默认只查本机词库，搜索词不出浏览器；仅当用户主动点击联网按钮时向 Photon (OpenStreetMap) 发送当前词。
+// 输入时只查本机词库，点击联网查找后才向 Photon 发送查询。
 export function PlaceSearch({
   term,
   center,
@@ -22,6 +22,7 @@ export function PlaceSearch({
     results: OnlineHit[];
   }>();
   const query = term.trim();
+  const lookupHint = useId();
   const onlineKey = `${query}|${city ?? ""}`;
   useEffect(() => {
     if (query.length < 2) return;
@@ -98,8 +99,16 @@ export function PlaceSearch({
     <div className="place-search-results">
       {localBlock}
       <div className="online-lookup">
+        {(!onlineForQuery || onlineForQuery.status === "error") && (
+          <small id={lookupHint}>{lookupNotice}</small>
+        )}
         {!onlineForQuery && (
-          <button type="button" className="link" onClick={() => void lookupOnline()}>
+          <button
+            type="button"
+            className="link"
+            aria-describedby={lookupHint}
+            onClick={() => void lookupOnline()}
+          >
             联网查地名（OpenStreetMap）
           </button>
         )}
@@ -109,7 +118,12 @@ export function PlaceSearch({
         {onlineForQuery?.status === "error" && (
           <small role="alert">
             暂时无法联网查找。可以稍后重试，或试试更短的关键词。{" "}
-            <button type="button" className="link" onClick={() => void lookupOnline()}>
+            <button
+              type="button"
+              className="link"
+              aria-describedby={lookupHint}
+              onClick={() => void lookupOnline()}
+            >
               重试
             </button>
           </small>
@@ -124,7 +138,7 @@ export function PlaceSearch({
               <a href={osmCreditUrl} target="_blank" rel="noreferrer">
                 OpenStreetMap
               </a>
-              （Photon · 仅发送当前词）
+              （Photon）
             </small>
             <div>
               {onlineForQuery.results.map((hit, i) => (
