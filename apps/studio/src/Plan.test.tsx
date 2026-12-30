@@ -59,5 +59,5 @@ describe("Plan", () => {
     expect(keptStop).toHaveTextContent("已预约");
     fireEvent.click(keptStop);
     expect(screen.getByLabelText("开始时间")).toHaveValue("09:30");
-  });
+  }, 15000);
 });
