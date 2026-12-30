@@ -130,3 +130,10 @@ In the reply form, turn off tiles, enter each city as `城市：<name>` and put 
 - 「交给 AI 继续调整」往返闭环升级：在 `ContinueChat.tsx` 与 `Guidebook.tsx` 之间抽取共享的 `OutlinePaste` 视图，单弹窗内打通 `1 · 复制修改要求` ⇄ `2 · 粘贴 AI 回复` 闭环，新增上下文感知的快捷调整建议胶囊与日程标题栏「AI 调整路线」就近入口；`compileOutline`（`packages/importer/src/outline.ts`）自动提取前后带有对话寒暄的唯一闭合路线代码块，无围栏混合回复可在弹窗内一键剔除额外说明行；`handoff.ts` 新增同城同名站点的已核实坐标、排期时间、预约、保护状态、费用、参考来源及全程预算/同行人继承（默认勾选，可手动取消），并在导入预览（`Start.tsx`）展示本次增删/移入备选对比摘要与必去/已预约/已锁定站点的移除预警。
 - 提示词、地名定位与全面 UI 升级：`guidebookPrompt` 引导外部 AI 输出可一键复制的 ```` ```text ```` 代码块；`compileOutline` 兼容 Markdown 行尾硬换行反斜杠 `\`、转义 `\*` 及 `txt/plain/plaintext` 围栏；升级本机地名后缀/前缀容错（保护分馆/馆区与数字编号防误标）并接入免 Key 的 Photon（OpenStreetMap）在线地名补全（默认开启，取消勾选「显示全球底图」时同步关闭回到纯离线，站点查地名框亦支持手动联网搜索）；统一 Design Token 与对比度（4 处低对比度跨越 WCAG AA 4.5:1）、调和全球底图暖纸松绿配色、修复西湖移动端标签遮挡与 >1km 比例尺硬编码、重构移动端工作区与首页响应构图、分块重设计右侧详情面板并渐进折叠轻量行程的预约与保护项。
 - 验证结果：`pnpm check`（Prettier、ESLint、TypeScript 及 30 个文件 265 项 Vitest 单测）、`pnpm --filter @slothtrip/studio build`、`pnpm test:e2e --reporter=line`（26 项 Chromium 端到端测试）与 10 次多视口 `impeccable detect`（全部退出码 0）均通过，剩余失败 0。下一步可按需在工作区补齐新建单笔费用的编辑入口或将 `rescue/studio` 合并入 `main`。
+
+## 联网地名查询与导入回归 · 2026-12-31
+
+- 基于 `rescue/studio` 的 `623c621`。用厦门「鼓浪屿 → 日光岩」复核线上请求，Photon 收到地名、参考点坐标和搜索范围。`6969806` 在自动补全和手动查询前提示发送范围，保留原有开关和外部 AI 工作流。新增浏览器用例验证关闭自动查询后不会发请求，主动重试时不附带站点备注。
+- 首轮全量浏览器测试有 1 项失败。导出的 JSON 已包含编辑后的名称，旧行程在新导入提交前也可能显示「已保存到本机」。`6ad9292` 让测试等待导入和历史恢复对话框关闭，再核对刷新后的行程和替换前的快照。
+- 在上述代码上通过 `pnpm check`（含 265 项单测）、`pnpm build`、`node tooling/pages.mjs`、`pnpm exec playwright test roundtrip.spec.ts --repeat-each=5 --workers=3 --reporter=dot`（5 次通过）和 `pnpm test:e2e --reporter=dot`（27 项通过）。剩余失败 0。Pages 产物树 `4d89144` 的 12 个文件与 ZIP 逐字节一致。
+- 发布后核对 `gh-pages` 的资源与构建结果，实测成都演示、厦门路线预览和确认导入。使用独立的 `e2e-m4-` 测试库。
