@@ -21,6 +21,53 @@ function workspaceFromDocument(input: ReturnType<typeof document>) {
 }
 
 describe("workspace commands and history", () => {
+  it("saves road legs as one undoable edit and refuses stale endpoints or locked transport", () => {
+    const doc = document();
+    const from = (doc.places[0]!.geo = { latitude: 30, longitude: 120, crs: "WGS84" as const });
+    const to = (doc.places[1]!.geo = { latitude: 30.1, longitude: 120, crs: "WGS84" as const });
+    delete doc.days[0]!.items[1]!.transport_from_previous;
+    const before = workspaceFromDocument(doc);
+    const leg = {
+      from,
+      to,
+      fromItemId: "item_1",
+      toItemId: "item_2",
+      suggestion: {
+        mode: "walk" as const,
+        durationMinutes: 30,
+        distanceKm: 2.2,
+        providerId: "osrm"
+      }
+    };
+    const command = {
+      type: "apply-road-legs" as const,
+      commandId: "roads",
+      dayId: "day_1",
+      legs: [leg]
+    };
+    const saved = executeWorkspaceCommand(before, command);
+    expect(saved.applied).toBe(true);
+    expect(saved.next.transportSegmentsById["segment_before:item_2"]).toMatchObject({
+      fileSource: "map",
+      fromPlaceId: "place_a",
+      toPlaceId: "place_b",
+      distanceKm: 2.2
+    });
+    expect(
+      undoWorkspace(saved.next, recordCommand(createWorkspaceHistory(), saved)).workspace
+    ).toEqual(before);
+    expect(
+      executeWorkspaceCommand(before, { ...command, legs: [{ ...leg, from: to }] }).applied
+    ).toBe(false);
+    for (const guard of [
+      { locked: true },
+      { source: "manual" as const },
+      { mode: "train" as const }
+    ]) {
+      doc.days[0]!.items[1]!.transport_from_previous = { mode: "walk", ...guard };
+      expect(executeWorkspaceCommand(workspaceFromDocument(doc), command).applied).toBe(false);
+    }
+  });
   it("extends the calendar by one UTC day with undo and rejects a conflicting identity", () => {
     const doc = document();
     doc.trip.start_date = doc.days[0]!.date = "2028-02-27";

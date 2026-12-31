@@ -51,6 +51,138 @@ test.afterAll(async () => {
 function button(page: Page, name: string) {
   return page.getByRole("button", { name, exact: true });
 }
+test("keeps a road estimate through a reviewed TripSpec reply and rolls it back with history", async ({
+  page,
+  context
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const queries: URL[] = [];
+  await page.route("https://tiles.openfreemap.org/**", (r) => r.abort());
+  await page.route("https://routing.openstreetmap.de/**", (r) => {
+    queries.push(new URL(r.request().url()));
+    return r.fulfill({
+      json: {
+        code: "Ok",
+        routes: [
+          {
+            legs: [
+              {
+                distance: 1850,
+                duration: 1280,
+                steps: [
+                  {
+                    geometry: {
+                      coordinates: [
+                        [104.02, 30.61],
+                        [104.024, 30.616],
+                        [104.03, 30.62]
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base + "?guide=reply&studio-test=e2e-m4-reply-roads");
+  await page
+    .getByLabel("每日路线")
+    .fill("城市：成都\n第1天：*甲园 @WGS84(30.61,104.02)【私人备注】 → 乙园 @WGS84(30.62,104.03)");
+  await button(page, "预览路线").click();
+  await page.getByRole("button", { name: /确认导入/ }).click();
+  await expect(page.locator(".straight-leg")).toHaveCount(1);
+  expect(queries).toHaveLength(0);
+  await button(page, "步行").click();
+  await expect(page.locator(".road-leg")).toHaveCount(1);
+  await expect(page.locator(".straight-leg")).toHaveCount(0);
+  expect(queries).toHaveLength(1);
+  expect(queries[0]!.pathname).toContain(
+    "/routed-foot/route/v1/foot/104.02000,30.61000;104.03000,30.62000"
+  );
+  expect(decodeURIComponent(queries[0]!.href)).not.toMatch(/甲园|私人备注|成都/);
+  await page.getByText("分段详情", { exact: true }).click();
+  await button(page, "写入行程 · 1 段步行").click();
+  await expect(page.locator(".roads")).toContainText("已写入行程");
+  await button(page, "交给 AI 继续改").click();
+  await page.getByRole("button", { name: /完整 TripSpec/ }).click();
+  await page.getByLabel("想再改什么？").fill("改名并保留所有交通");
+  await button(page, "复制完整行程和要求").click();
+  const content = await page.evaluate(() => navigator.clipboard.readText());
+  expect(content).toContain("改名并保留所有交通");
+  const doc = JSON.parse(content.split(/\r?\n\r?\n/u).at(-1)!);
+  expect(doc.days[0].items[1].transport_from_previous).toMatchObject({
+    distance_km: 1.85,
+    duration_minutes: 21,
+    status: "suggested",
+    mode: "walk",
+    source: "map"
+  });
+  expect(doc.days[0].items[0].notes).toBe("私人备注");
+  doc.days[0].items[0].title = "甲园新门";
+  doc.trip.budget_target = { amount: 680, currency: "CNY" };
+  await button(page, "核对 AI 回复").click();
+  await page
+    .getByLabel("AI 返回的完整 TripSpec")
+    .fill(JSON.stringify({ ...doc, trip: { ...doc.trip, id: "trip_other" } }));
+  await button(page, "对比行程").click();
+  await expect(page.getByRole("dialog")).toContainText("属于另一份行程");
+  await expect(button(page, "确认应用新版")).toHaveCount(0);
+  await button(page, "返回修改").click();
+  await page.getByLabel("AI 返回的完整 TripSpec").fill(JSON.stringify(doc));
+  await button(page, "对比行程").click();
+  await expect(page.getByLabel("完整行程对比")).toContainText("甲园新门");
+  await expect(button(page, "确认应用新版")).toBeDisabled();
+  await page.getByRole("checkbox", { name: /我已核对/ }).check();
+  await button(page, "确认应用新版").click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(button(page, "1 · 甲园新门")).toBeVisible();
+  await page.reload();
+  await expect(button(page, "1 · 甲园新门")).toBeVisible();
+  await expect(page.getByLabel("当天安排")).toContainText("21 分钟");
+  await expect(page.getByLabel("当天安排")).toContainText("私人备注");
+  await page.goto(base + "?guide=reply&studio-test=e2e-m4-reply-roads");
+  await page.getByLabel("每日路线").fill(JSON.stringify(doc));
+  await button(page, "对比行程").click();
+  await expect(page.getByRole("dialog")).toContainText("本机行程或版本标记已变化");
+  await expect(button(page, "确认应用新版")).toHaveCount(0);
+  await button(page, "关闭").click();
+  await page.getByLabel("历史版本").click();
+  await button(page, "恢复").click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await expect(button(page, "1 · 甲园")).toBeVisible();
+  await expect(page.getByLabel("当天安排")).toContainText("21 分钟");
+  expect(queries).toHaveLength(1);
+});
+test("draws saved demo paths, handles offline directions and drops the obsolete path on reorder", async ({
+  page
+}) => {
+  let count = 0;
+  await page.route("https://tiles.openfreemap.org/**", (r) => r.abort());
+  await page.route("https://routing.openstreetmap.de/**", (r) => {
+    count++;
+    return r.abort();
+  });
+  await page.goto(base + "?demo=chengdu");
+  await expect(page.locator(".road-leg")).toHaveCount(4);
+  await expect(page.getByLabel("路网路线")).toContainText("4.6 km");
+  expect(count).toBe(0);
+  await button(page, "查看第 1 天").click();
+  await button(page, "驾车").click();
+  await expect(page.locator(".roads")).toContainText("未能获取");
+  await expect(page.locator(".straight-leg")).toHaveCount(2);
+  await button(page, "步行").click();
+  await expect(page.locator(".road-leg")).toHaveCount(2);
+  await button(page, "3 · 人民公园").click();
+  await button(page, "上移").click();
+  await expect(page.locator(".straight-leg")).toHaveCount(2);
+  await expect(page.locator(".road-leg")).toHaveCount(0);
+  await expect(page.locator(".roads")).toContainText("重新计算");
+  expect(count).toBe(1);
+});
 test("loads under the project path, changes the demo, resets it and leaves personal work alone", async ({
   page
 }) => {

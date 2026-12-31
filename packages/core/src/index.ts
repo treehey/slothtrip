@@ -2,9 +2,10 @@ export { createTripIssue, stableFingerprint } from "./issues.js";
 export { prepareWorkspaceCandidate, validateTripSpecSemantics } from "./semantic.js";
 export { mapWorkspaceToTripSpec, toWorkspaceDocument } from "./workspace.js";
 export { validateWorkspaceInvariants } from "./invariants.js";
-export { executeWorkspaceCommand } from "./commands.js";
+export { executeWorkspaceCommand, canSaveRoad } from "./commands.js";
 export type {
   EditableItemField,
+  RoadUpdate,
   CommandFailure,
   CommandResult,
   ExpenseChanges,

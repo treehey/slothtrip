@@ -23,6 +23,7 @@ import { edit } from "./edit.js";
 import { demoTrip } from "./demo.js";
 import { cityDemo, type DemoCity } from "./cityDemo.js";
 import { browserDownload, prepareDownload, type Download } from "./download.js";
+import { reviewReply, tripPacket } from "./tripReply.js";
 
 export interface RuntimeOptions {
   demo?: boolean;
@@ -153,11 +154,27 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
     patch({ session: { phase: "failed" } });
     return rejected("startup");
   }
-  async function preview(request: ImportRequest) {
+  async function preview(request: ImportRequest, tripReply = false) {
     patch({ import: { phase: "reading" } });
     const result = await runStructuredImport(request);
     if (disposed) return rejected("closed");
-    const { source, status, normalizedCandidate, repairs, issues } = result;
+    const { source, status, repairs, issues } = result;
+    const domain = state().workspace.record?.domain;
+    if (tripReply && !domain) {
+      patch({ import: { phase: "failed" } });
+      return rejected("missing");
+    }
+    // A downloaded reply may come back through the file picker after a refresh.
+    const tagged =
+      domain &&
+      Object.keys(result.normalizedCandidate?.rootExtensions ?? {}).some(
+        (key) => /^slothtrip\.base_*$/u.test(key) && !Object.hasOwn(domain.rootExtensions, key)
+      );
+    const reply =
+      (tripReply || tagged) && domain && result.normalizedCandidate && status !== "blocked"
+        ? reviewReply(domain, result.normalizedCandidate)
+        : undefined;
+    const normalizedCandidate = reply?.candidate ?? result.normalizedCandidate;
     // M1 fingerprints content. Two open tabs must not share mutable confirmation decisions.
     const id = "preview_" + crypto.randomUUID();
     const stored = await backend.repositories.importPreviews.save({
@@ -178,7 +195,12 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
       patch({ import: { phase: "failed" } });
       return rejected("preview");
     }
-    patch({ import: { phase: "preview", preview: { ...result, id } } });
+    patch({
+      import: {
+        phase: "preview",
+        preview: { ...result, id, normalizedCandidate, review: reply?.review }
+      }
+    });
     return accepted;
   }
   async function execute(intent: StudioIntent): Promise<StudioOutcome> {
@@ -186,14 +208,17 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
     const record = current.workspace.record;
     const selection = current.selection;
     switch (intent.type) {
+      case "copy-trip-reply":
       case "copy-guidebook":
       case "copy-official-prompt": {
         const content =
-          intent.type === "copy-guidebook"
-            ? guidebookPrompt(intent.material, intent.preferences, intent.inChat)
-            : intent.phase === "repair"
-              ? current.import.preview?.repairPrompt?.content
-              : planningPrompt(intent.phase, intent.language).content;
+          intent.type === "copy-trip-reply"
+            ? intent.content
+            : intent.type === "copy-guidebook"
+              ? guidebookPrompt(intent.material, intent.preferences, intent.inChat)
+              : intent.phase === "repair"
+                ? current.import.preview?.repairPrompt?.content
+                : planningPrompt(intent.phase, intent.language).content;
         if (!content) return rejected("prompt");
         try {
           await (options.copy ?? ((text) => navigator.clipboard.writeText(text)))(content);
@@ -216,13 +241,22 @@ export function createStudioRuntime(options: RuntimeOptions = {}): StudioRuntime
             : {
                 fileName: intent.source.fileName,
                 bytes: new TextEncoder().encode(intent.source.text)
-              }
+              },
+          intent.tripReply
         );
       case "cancel-import":
         patch({ import: { phase: "idle" } });
         return accepted;
       case "confirm-import": {
         const input = current.import.preview;
+        if (
+          input?.review &&
+          (!record ||
+            input.review.block ||
+            input.review.base !== tripPacket(record.domain)?.base ||
+            (input.review.changes.some((c) => c.risk) && !intent.decision.reviewed))
+        )
+          return rejected("review");
         if (
           !input ||
           input.status === "blocked" ||

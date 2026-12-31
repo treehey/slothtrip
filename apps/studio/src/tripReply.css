@@ -1,0 +1,89 @@
+.handoff-kind {
+  display: grid;
+  grid-template-columns: 1fr 1.18fr;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 4px;
+  gap: 4px;
+}
+.handoff-kind button {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  text-align: left;
+  padding: 12px 10px;
+  font-weight: 650;
+  color: var(--ink);
+  border-radius: 10px;
+}
+.handoff-kind button:hover {
+  background: var(--paper);
+}
+.handoff-kind button[aria-pressed="true"] {
+  background: var(--surface-tint);
+  color: var(--accent-strong);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.handoff-kind small {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+  font-weight: 400;
+}
+.packet-file,
+.reply-review {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.panel .packet-file details,
+.panel .reply-review details {
+  max-height: none;
+}
+.packet-file p,
+.reply-review details label {
+  margin: 10px 0;
+}
+.reply-review textarea {
+  font:
+    12px/1.6 ui-monospace,
+    Consolas,
+    monospace;
+}
+.packet-note,
+.reply-approve {
+  color: #744011;
+  background: #fff3e0;
+  border-radius: 10px;
+  font-size: 14px;
+  padding: 10px 14px;
+}
+.panel .reply-review ul {
+  max-height: 255px;
+  overflow: auto;
+  margin: 0;
+  list-style: none;
+  padding: 0 6px 0 0;
+}
+.panel .reply-review li {
+  font-size: 14px;
+  line-height: 1.6;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  margin: 0;
+}
+.reply-review strong {
+  color: #935116;
+  font-size: 12px;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+@media (max-width: 480px) {
+  .handoff-kind button {
+    padding: 10px 7px;
+    font-size: 14px;
+  }
+  .handoff-kind small {
+    font-size: 12px;
+  }
+}

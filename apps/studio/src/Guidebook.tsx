@@ -71,6 +71,9 @@ export function OutlinePaste({
   const [matchLocal, match] = useState<boolean>();
   const [error, fail] = useState("");
 
+  const structured =
+    /^\s*(?:\x60{3}(?:json|ya?ml)?\s*)?(?:\{|schema_version\s*:)/iu.test(outline) &&
+    outline.includes("schema_version");
   const parsed = useMemo(() => compileOutline(outline, start), [outline, start]);
   const cleanupCandidate = useMemo(() => {
     if (!outline.trim() || parsed.ok) return undefined;
@@ -147,6 +150,8 @@ export function OutlinePaste({
       fail("未能保存预览。请检查本机存储空间后重试，原行程已保留。");
   }
 
+  if (structured && state.import.preview)
+    return <ImportPanel tripReply={!!state.workspace.record} close={close} done={done} />;
   if (state.import.preview)
     return (
       <ImportPanel
@@ -189,133 +194,168 @@ export function OutlinePaste({
           placeholder={sample}
         />
       </label>
-      <div className="format-hint">
-        <p className="subtle">
-          可直接粘贴含代码块的整段 AI 回复。用「城市：成都」指定范围，每天一行，地点用 → 分隔。*
-          标出必去，【】里写提醒。
-        </p>
-        {!outline && !inheritExisting && (
-          <div className="actions">
-            <button className="link" onClick={() => setOutline(sample)}>
-              填入示例试试
-            </button>
-            <button className="link" onClick={() => setOutline(tokyo)}>
-              试试东京
-            </button>
-            <button className="link" onClick={() => setOutline("第1天：留白")}>
-              从空白一天开始
-            </button>
-          </div>
-        )}
-      </div>
-      {cleanupCandidate && (
-        <div className="callout row between">
-          <span>检测到 {cleanupCandidate.dropped} 行额外对话说明，可一键提取纯路线。</span>
+      {structured ? (
+        <div className="field-group">
+          <p className="subtle">
+            {state.workspace.record
+              ? "识别到完整 TripSpec。会用行程 ID 和版本标记核对当前行程。若要打开独立文件，请用「导入已有行程」。"
+              : "识别到完整 TripSpec，预览后可导入全部行程数据。"}
+          </p>
+          {error && <p role="alert">{error}</p>}
           <button
-            type="button"
-            className="secondary"
-            onClick={() => {
-              setOutline(cleanupCandidate.text);
-              fail("");
+            className="primary"
+            disabled={busy}
+            onClick={async () => {
+              const result = await dispatch({
+                type: "import-content",
+                tripReply: !!state.workspace.record,
+                source: {
+                  kind: "paste",
+                  fileName: outline.includes("{") ? "pasted-trip.json" : "pasted-trip.yaml",
+                  text: outline
+                }
+              });
+              if (result.status !== "accepted") fail("请检查行程文件和浏览器存储空间。");
             }}
           >
-            仅保留路线行
+            {state.workspace.record ? "对比行程" : "预览完整行程"}
           </button>
         </div>
-      )}
-      {matches.length > 0 && (
-        <div className="geo-suggestions">
-          <label className="match-choice">
-            <input type="checkbox" checked={useLake} onChange={(e) => match(e.target.checked)} />
-            用杭州西湖离线地图匹配 {matches.length} 处地名
+      ) : (
+        <>
+          <div className="format-hint">
+            <p className="subtle">
+              可直接粘贴含代码块的整段 AI 回复。用「城市：成都」指定范围，每天一行，地点用 → 分隔。*
+              标出必去，【】里写提醒。
+            </p>
+            {!outline && !inheritExisting && (
+              <div className="actions">
+                <button className="link" onClick={() => setOutline(sample)}>
+                  填入示例试试
+                </button>
+                <button className="link" onClick={() => setOutline(tokyo)}>
+                  试试东京
+                </button>
+                <button className="link" onClick={() => setOutline("第1天：留白")}>
+                  从空白一天开始
+                </button>
+              </div>
+            )}
+          </div>
+          {cleanupCandidate && (
+            <div className="callout row between">
+              <span>检测到 {cleanupCandidate.dropped} 行额外对话说明，可一键提取纯路线。</span>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setOutline(cleanupCandidate.text);
+                  fail("");
+                }}
+              >
+                仅保留路线行
+              </button>
+            </div>
+          )}
+          {matches.length > 0 && (
+            <div className="geo-suggestions">
+              <label className="match-choice">
+                <input
+                  type="checkbox"
+                  checked={useLake}
+                  onChange={(e) => match(e.target.checked)}
+                />
+                用杭州西湖离线地图匹配 {matches.length} 处地名
+              </label>
+              <small>
+                {matches
+                  .slice(0, 6)
+                  .map((m) => m.name)
+                  .join("、")}
+                {matches.length > 6 ? "等" : ""}。请核对同名地点，其他城市请取消勾选。
+              </small>
+              <a href={creditUrl} target="_blank" rel="noreferrer">
+                © OpenStreetMap 贡献者
+              </a>
+            </div>
+          )}
+          <label>
+            出发日期
+            <input
+              type="date"
+              aria-label="出发日期"
+              value={start}
+              disabled={busy}
+              onChange={(e) => {
+                setDateOverride(e.target.value);
+                fail("");
+              }}
+            />
+            <small>
+              {existingDate ? "默认沿用当前行程的出发日期。" : "默认从下个周六开始。"}
+              请在预览前核对日期。
+            </small>
           </label>
-          <small>
-            {matches
-              .slice(0, 6)
-              .map((m) => m.name)
-              .join("、")}
-            {matches.length > 6 ? "等" : ""}。请核对同名地点，其他城市请取消勾选。
-          </small>
-          <a href={creditUrl} target="_blank" rel="noreferrer">
-            © OpenStreetMap 贡献者
-          </a>
-        </div>
-      )}
-      <label>
-        出发日期
-        <input
-          type="date"
-          aria-label="出发日期"
-          value={start}
-          disabled={busy}
-          onChange={(e) => {
-            setDateOverride(e.target.value);
-            fail("");
-          }}
-        />
-        <small>
-          {existingDate ? "默认沿用当前行程的出发日期。" : "默认从下个周六开始。"}
-          请在预览前核对日期。
-        </small>
-      </label>
-      <div className="map-permission">
-        {canCarryOver && (
-          <>
+          <div className="map-permission">
+            {canCarryOver && (
+              <>
+                <label className="match-choice">
+                  <input
+                    type="checkbox"
+                    disabled={busy}
+                    checked={keepExisting}
+                    onChange={(e) => setKeepExisting(e.target.checked)}
+                  />
+                  保留同名站点的已有位置、时间、预约与预算
+                </label>
+                <small>
+                  同城同名站点自动沿用已核实的坐标、排期和预约状态，并保留全程目标预算与公共费用。
+                </small>
+              </>
+            )}
             <label className="match-choice">
               <input
                 type="checkbox"
                 disabled={busy}
-                checked={keepExisting}
-                onChange={(e) => setKeepExisting(e.target.checked)}
+                checked={online}
+                onChange={(e) => {
+                  connect(e.target.checked);
+                  if (!e.target.checked) setOnlineLookup(false);
+                }}
               />
-              保留同名站点的已有位置、时间、预约与预算
+              显示全球底图
             </label>
-            <small>
-              同城同名站点自动沿用已核实的坐标、排期和预约状态，并保留全程目标预算与公共费用。
+            <small>OpenFreeMap 会收到可见区域的地图请求。取消勾选也会关闭下方的联网补全。</small>
+            <label className="match-choice">
+              <input
+                type="checkbox"
+                disabled={busy}
+                checked={onlineLookup}
+                aria-describedby={lookupHint}
+                onChange={(e) => setOnlineLookup(e.target.checked)}
+              />
+              本机未命中时联网补全地名（OpenStreetMap）
+            </label>
+            <small id={lookupHint}>
+              {lookupNotice}只查询本机未匹配的地点，不发送行程日期或站点备注。
             </small>
-          </>
-        )}
-        <label className="match-choice">
-          <input
-            type="checkbox"
-            disabled={busy}
-            checked={online}
-            onChange={(e) => {
-              connect(e.target.checked);
-              if (!e.target.checked) setOnlineLookup(false);
-            }}
-          />
-          显示全球底图
-        </label>
-        <small>OpenFreeMap 会收到可见区域的地图请求。取消勾选也会关闭下方的联网补全。</small>
-        <label className="match-choice">
-          <input
-            type="checkbox"
-            disabled={busy}
-            checked={onlineLookup}
-            aria-describedby={lookupHint}
-            onChange={(e) => setOnlineLookup(e.target.checked)}
-          />
-          本机未命中时联网补全地名（OpenStreetMap）
-        </label>
-        <small id={lookupHint}>
-          {lookupNotice}只查询本机未匹配的地点，不发送行程日期或站点备注。
-        </small>
-      </div>
-      {error && <p role="alert">{error}</p>}
-      <div className="actions">
-        <button
-          className="primary"
-          disabled={!outline.trim() || !start || busy}
-          onClick={() => void preview()}
-        >
-          {matching ? onlineNote || "正在匹配地名…" : busy ? "生成中…" : "预览路线"}
-          <Icon name="arrow" />
-        </button>
-        <button className="secondary" disabled={busy} onClick={onBack}>
-          {backLabel}
-        </button>
-      </div>
+          </div>
+          {error && <p role="alert">{error}</p>}
+          <div className="actions">
+            <button
+              className="primary"
+              disabled={!outline.trim() || !start || busy}
+              onClick={() => void preview()}
+            >
+              {matching ? onlineNote || "正在匹配地名…" : busy ? "生成中…" : "预览路线"}
+              <Icon name="arrow" />
+            </button>
+            <button className="secondary" disabled={busy} onClick={onBack}>
+              {backLabel}
+            </button>
+          </div>
+        </>
+      )}
     </Panel>
   );
 }

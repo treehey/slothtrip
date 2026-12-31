@@ -1,5 +1,11 @@
 SlothTrip · 地图与地名数据来源
 
+步行、骑行及驾车参考路线由 OSRM / FOSSGIS 提供，路网数据 © OpenStreetMap 贡献者（ODbL）。
+成都和东京示例内置 2026-12-31 获取的四条步行路线，仅供规划参考。
+https://routing.openstreetmap.de/about.html
+https://www.openstreetmap.org/copyright
+https://www.openstreetmap.org/fixthemap
+
 全球地图由 OpenFreeMap 提供，© OpenMapTiles，数据 © OpenStreetMap 贡献者。
 https://openfreemap.org/
 https://openmaptiles.org/

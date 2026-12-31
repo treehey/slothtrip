@@ -22,6 +22,7 @@ import { Landscape } from "./ui/Landscape.js";
 import { Arrange, DayTarget, DragCard, HistoryButtons, MoveControls } from "./Arrange.js";
 import "./plan.css";
 import { Route } from "./Route.js";
+import { useRoads } from "./maps/useRoads.js";
 import { ContinueChat } from "./ContinueChat.js";
 import { studioLink } from "./app/links.js";
 import { collectedNotes } from "./app/demo.js";
@@ -89,7 +90,11 @@ function TimelineStop({
             {[
               transport.title,
               transport.durationMinutes != null ? transport.durationMinutes + " 分钟" : null,
-              transport.distanceKm != null ? transport.distanceKm + " km" : null,
+              transport.distanceKm != null
+                ? transport.distanceKm < 1
+                  ? Math.round(transport.distanceKm * 1000) + " m"
+                  : Number(transport.distanceKm.toFixed(1)) + " km"
+                : null,
               transport.label
             ]
               .filter(Boolean)
@@ -321,6 +326,7 @@ export function Plan({
   const plan = selectPlan(state);
   const { day, days, items, trip } = plan;
   const demo = state.session.phase === "demo";
+  const roads = useRoads(plan, demo);
   const example =
     demo && trip.id === "trip_demo_tokyo"
       ? "tokyo"
@@ -606,6 +612,7 @@ export function Plan({
             </div>
             {!all && day?.notes && <p className="subtle">{day.notes}</p>}
             <Route
+              roads={roads}
               key={trip.id + "/" + day?.id + "/" + state.selection.mode}
               all={all}
               setOverview={setOverview}

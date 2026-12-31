@@ -37,6 +37,7 @@ export function edit(
           newId: (intent.target ? "item_" : "candidate_") + crypto.randomUUID()
         };
       case "confirm-place-match":
+      case "apply-road-legs":
       case "update-item-time":
       case "update-item-field":
       case "update-item-booking":

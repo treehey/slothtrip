@@ -110,7 +110,7 @@ export function shortDate(value: string) {
     ? d.toLocaleDateString("zh-CN", { month: "short", day: "numeric", weekday: "short" })
     : value;
 }
-function timeText(time: TimeSpec) {
+export function timeText(time: TimeSpec) {
   switch (time.precision) {
     case "exact":
     case "range":

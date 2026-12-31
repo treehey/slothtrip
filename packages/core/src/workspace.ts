@@ -130,7 +130,10 @@ function toWorkspaceDocumentUnchecked(document: TripSpecDocument): WorkspaceDocu
           ...(transport.distance_km === undefined ? {} : { distanceKm: transport.distance_km }),
           origin: valueOriginFromTransport(transport.source, transport.locked),
           locked: transport.locked ?? false,
-          status: toDomainRouteStatus(transport.status),
+          status:
+            transport.source === "map" && transport.status === "suggested"
+              ? "current"
+              : toDomainRouteStatus(transport.status),
           fileSource: transport.source,
           ...(transport.status === undefined ? {} : { fileStatus: transport.status }),
           ...(transport.provider_id === undefined ? {} : { providerId: transport.provider_id }),

@@ -9,6 +9,8 @@ import { arrow, fit, contextLabels, limit, routeLines, viewport, type Camera } f
 import { WorldSurface, WorldCredit } from "./WorldSurface.js";
 import { usable, mercator, worldBounds, clampWorld, worldView, coordinates } from "./mercator.js";
 import { setWorldEnabled } from "./preference.js";
+import type { Roads } from "./useRoads.js";
+import { RoadPanel } from "./RoadPanel.js";
 import "./map.css";
 
 const Surface = memo(function Surface({ atlas }: { atlas: Atlas }) {
@@ -32,6 +34,7 @@ const Surface = memo(function Surface({ atlas }: { atlas: Atlas }) {
 });
 
 type Props = {
+  roads: Roads;
   atlas?: Atlas;
   center?: Geo;
   plan: PlanData;
@@ -42,7 +45,17 @@ type Props = {
   focus: () => void;
 };
 
-export function InteractiveMap({ atlas, center, plan, width, large, all, pick, focus }: Props) {
+export function InteractiveMap({
+  roads,
+  atlas,
+  center,
+  plan,
+  width,
+  large,
+  all,
+  pick,
+  focus
+}: Props) {
   const valid = atlas ? covered : usable;
   const locate = atlas ? position : mercator;
   const view = atlas ? viewport : worldView;
@@ -66,9 +79,14 @@ export function InteractiveMap({ atlas, center, plan, width, large, all, pick, f
   const lines = useMemo(
     () =>
       days
-        .flatMap((d) => routeLines(atlas, d).map((l) => ({ ...l, active: d === current })))
+        .flatMap((d) =>
+          routeLines(atlas, d, atlas ? undefined : roads.active.get(d.id)).map((l) => ({
+            ...l,
+            active: d === current
+          }))
+        )
         .sort((a, b) => Number(a.active) - Number(b.active)),
-    [atlas, days, current]
+    [atlas, days, current, roads.active]
   );
   const pins = days
     .flatMap((d) =>
@@ -126,6 +144,7 @@ export function InteractiveMap({ atlas, center, plan, width, large, all, pick, f
       )
     : [];
   const ready =
+    !!atlas &&
     lines.length > 0 &&
     lines.every((l) => l.leg) &&
     days.every((d) => d.route.every((s) => covered(s.geo)));
@@ -245,11 +264,17 @@ export function InteractiveMap({ atlas, center, plan, width, large, all, pick, f
             ))}
             <g transform={transform} fill="none" strokeLinecap="round" strokeLinejoin="round">
               {lines.map(({ from, to, leg, id, active }) => {
-                const coords = leg?.path ?? (atlas ? [from, to] : [project(from), project(to)]);
+                const path = leg?.path ?? [from, to];
+                const coords = atlas ? path : path.map(project);
+                const start = atlas ? from : project(from);
+                const end = atlas ? to : project(to);
                 const d = outline(coords);
                 const tint = active ? "#106451" : "#7751a4";
                 return (
-                  <g key={id} className={leg ? "walking-leg" : "straight-leg"}>
+                  <g
+                    key={id}
+                    className={leg ? (atlas ? "walking-leg" : "road-leg") : "straight-leg"}
+                  >
                     <polyline
                       points={d}
                       stroke="#fffc"
@@ -265,7 +290,7 @@ export function InteractiveMap({ atlas, center, plan, width, large, all, pick, f
                     />
                     {leg && (
                       <path
-                        d={`M${from.x} ${from.y}L${coords[0]!.x} ${coords[0]!.y} M${to.x} ${to.y}L${coords.at(-1)!.x} ${coords.at(-1)!.y}`}
+                        d={`M${start.x} ${start.y}L${coords[0]!.x} ${coords[0]!.y} M${end.x} ${end.y}L${coords.at(-1)!.x} ${coords.at(-1)!.y}`}
                         stroke={tint}
                         strokeDasharray="3 5"
                         vectorEffect="non-scaling-stroke"
@@ -493,6 +518,9 @@ export function InteractiveMap({ atlas, center, plan, width, large, all, pick, f
           </>
         )}
       </div>
+      {!atlas && !choosing && (
+        <RoadPanel roads={roads} day={current} number={plan.overview.indexOf(current) + 1} />
+      )}
       {!choosing && unplaced.length > 0 && (
         <div className="unplaced">
           <span>待定位</span>
@@ -514,7 +542,11 @@ export function InteractiveMap({ atlas, center, plan, width, large, all, pick, f
       <p className="route-help">
         {atlas ? "杭州西湖" : "全球地图"} ·{" "}
         {all ? "绿色为第 " + (plan.overview.indexOf(current) + 1) + " 天，紫色为其他日期。" : ""}
-        {atlas ? "实线为步行参考，虚线仅连点。" : "虚线表示游览顺序，不代表道路。"}
+        {atlas
+          ? "实线为步行参考，虚线仅连点。"
+          : lines.some((l) => l.leg)
+            ? "实线为路网参考，虚线仅连点。"
+            : "虚线表示游览顺序，不代表道路。"}
         {missing > 0 && `${missing} 站未绘制。`}
         {groups.length < pins.length && "重复点按叠放的站号可切换地点。"}
         {!atlas && (

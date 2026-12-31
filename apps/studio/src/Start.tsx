@@ -1,8 +1,12 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { planningPrompt, type PromptLanguage } from "@slothtrip/prompts";
 import { TRIPSPEC_SCHEMA_VERSION } from "@slothtrip/schema";
 import { IMPORT_LIMITS } from "@slothtrip/importer";
-import { selectOrderedDays, selectOrderedItemsForDay } from "@slothtrip/core";
+import {
+  selectOrderedDays,
+  selectOrderedItemsForDay,
+  mapWorkspaceToTripSpec
+} from "@slothtrip/core";
 import { useStudio } from "./app/useStudio.js";
 import { issueTitle, repairTitle } from "./app/issues.js";
 import { Brand, Icon } from "./ui/Icon.js";
@@ -201,6 +205,8 @@ function JsonPromptGuide() {
 export function ImportPanel({
   close,
   done,
+  tripReply = false,
+  header,
   outline = false,
   compareExisting = false,
   showMap = false,
@@ -211,6 +217,8 @@ export function ImportPanel({
 }: {
   close: () => void;
   done: () => void;
+  tripReply?: boolean;
+  header?: (busy: boolean) => ReactNode;
   outline?: boolean;
   compareExisting?: boolean;
   showMap?: boolean;
@@ -223,12 +231,16 @@ export function ImportPanel({
   const [text, setText] = useState("");
   const [error, fail] = useState("");
   const [reading, setReading] = useState(false);
+  const [approved, setApproved] = useState<string>();
   const p = state.import.preview;
+  const review = p?.review;
+  const risks = review?.changes.filter((c) => c.risk).length ?? 0;
+  const reviewed = approved === p?.id;
   const busy = reading || onlineBusy || ["reading", "committing"].includes(state.import.phase);
   const open = p?.issues.filter((i) => i.status === "open") ?? [];
-  const blocked = p?.status === "blocked";
+  const blocked = p?.status === "blocked" || !!review?.block || (tripReply && !!p && !review);
   const copy = p?.repairPrompt;
-  const draft = outline ? p?.normalizedCandidate : undefined;
+  const draft = (outline || review) && !blocked ? p?.normalizedCandidate : undefined;
   const currentDomain = state.workspace.record?.domain;
   const diff =
     compareExisting && draft && currentDomain && !blocked
@@ -240,14 +252,34 @@ export function ImportPanel({
   async function send(intent: StudioIntent) {
     fail("");
     const outcome = await dispatch(intent);
-    if (outcome.status !== "accepted")
+    if (outcome.status === "rejected" && outcome.code === "review")
+      fail("请核对重要变动。若本机行程已变化，请重新复制行程再调整。");
+    else if (outcome.status !== "accepted")
       fail("操作未完成，当前行程已保留。请检查浏览器存储空间，再试一次。");
     else if (intent.type === "confirm-import") done();
   }
   return (
-    <Panel title={p ? "导入预览" : "导入已有行程"} onClose={close} locked={busy}>
+    <Panel
+      title={
+        tripReply || review
+          ? p
+            ? "核对新版行程"
+            : "粘贴完整 TripSpec"
+          : p
+            ? "导入预览"
+            : "导入已有行程"
+      }
+      onClose={close}
+      locked={busy}
+    >
       {!p ? (
         <>
+          {header?.(busy)}
+          {tripReply && (
+            <p className="subtle">
+              请贴回完整 JSON 或选择 AI 返回的文件。核对前，本机行程保持原样。
+            </p>
+          )}
           <label className="upload">
             <Icon name="folder" size={25} />
             <b>选择行程文件</b>
@@ -270,6 +302,7 @@ export function ImportPanel({
                   const bytes = new Uint8Array(await file.arrayBuffer());
                   await send({
                     type: "import-content",
+                    tripReply,
                     source: {
                       kind: "file",
                       request: { fileName: file.name, mediaType: file.type, bytes }
@@ -284,7 +317,7 @@ export function ImportPanel({
             />
           </label>
           <label>
-            或粘贴完整内容
+            {tripReply ? "AI 返回的完整 TripSpec" : "或粘贴完整内容"}
             <textarea
               rows={6}
               placeholder="粘贴 JSON 或 YAML，可包含一层代码围栏"
@@ -299,6 +332,7 @@ export function ImportPanel({
               onClick={() =>
                 send({
                   type: "import-content",
+                  tripReply,
                   source: {
                     kind: "paste",
                     text,
@@ -309,14 +343,16 @@ export function ImportPanel({
                 })
               }
             >
-              {busy ? "读取中…" : "预览行程"}
+              {busy ? "读取中…" : tripReply ? "对比行程" : "预览行程"}
             </button>
             <span className="subtle">确认后才会替换当前行程</span>
           </div>
-          <details className="json-guide">
-            <summary>用 AI 生成完整 TripSpec JSON（含预算与交通明细）</summary>
-            <JsonPromptGuide />
-          </details>
+          {!tripReply && (
+            <details className="json-guide">
+              <summary>用 AI 生成完整 TripSpec JSON（含预算与交通明细）</summary>
+              <JsonPromptGuide />
+            </details>
+          )}
         </>
       ) : (
         <>
@@ -324,7 +360,7 @@ export function ImportPanel({
             <b>{blocked ? "暂时无法导入" : p.normalizedCandidate?.trip.title}</b>
             <p>
               {blocked
-                ? "请按照下方提示检查原文，再重新预览。"
+                ? (review?.block ?? "请按照下方提示检查原文，再重新预览。")
                 : `${p.summary.dayCount} 天 · ${p.summary.itemCount} 项安排 · ${p.summary.placeCount} 个地点`}
             </p>
             <small>
@@ -332,7 +368,7 @@ export function ImportPanel({
                 draft.trip.start_date +
                 " 起 · " +
                 draft.trip.default_currency +
-                " · 可在日程里补充时间"
+                (review ? " · TripSpec 1.1.0" : " · 可在日程里补充时间")
               ) : (
                 <>
                   {p.source.fileName} /
@@ -341,6 +377,44 @@ export function ImportPanel({
               )}
             </small>
           </div>
+          {review && !blocked && currentDomain && draft && (
+            <section className="reply-review" aria-label="完整行程对比">
+              <b>
+                {review.changes.length
+                  ? "共 " + review.changes.length + " 项变动"
+                  : "行程内容没有变化"}
+              </b>
+              {review.changes.length > 0 && (
+                <ul>
+                  {review.changes.map((c, i) => (
+                    <li key={i}>
+                      {c.risk && <strong>需核对 </strong>}
+                      {c.label}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <details>
+                <summary>查看前后完整数据</summary>
+                <label>
+                  当前行程
+                  <textarea
+                    rows={5}
+                    readOnly
+                    value={JSON.stringify(mapWorkspaceToTripSpec(currentDomain).document, null, 2)}
+                  />
+                </label>
+                <label>
+                  新版行程
+                  <textarea
+                    rows={5}
+                    readOnly
+                    value={JSON.stringify(mapWorkspaceToTripSpec(draft).document, null, 2)}
+                  />
+                </label>
+              </details>
+            </section>
+          )}
           {diff && (
             <div className="diff-summary">
               <b>本次调整对比</b>
@@ -483,16 +557,27 @@ export function ImportPanel({
           {state.workspace.record && !blocked && (
             <p className="subtle">导入后会替换当前行程，可在「历史版本」中找回替换前的内容。</p>
           )}
+          {!!risks && !blocked && (
+            <label className="match-choice reply-approve">
+              <input
+                type="checkbox"
+                checked={reviewed}
+                onChange={(e) => setApproved(e.target.checked ? p.id : undefined)}
+              />
+              我已核对 {risks} 项重要变动，同意替换
+            </label>
+          )}
           <div className="actions">
             {!blocked && (
               <button
-                disabled={busy}
+                disabled={busy || (!!risks && !reviewed)}
                 className="primary"
                 onClick={() =>
                   send({
                     type: "confirm-import",
                     decision: {
                       previewId: p.id,
+                      reviewed,
                       acceptedRepairIds: p.repairs.map((r) => r.id),
                       confirmedIssueIds: open.map((i) => i.id)
                     }
@@ -501,11 +586,15 @@ export function ImportPanel({
               >
                 {busy
                   ? "导入中…"
-                  : p.repairs.length
-                    ? "接受修复并导入"
-                    : open.length
-                      ? "已了解，确认导入"
-                      : "确认导入"}
+                  : review
+                    ? p.repairs.length
+                      ? "接受修复并应用新版"
+                      : "确认应用新版"
+                    : p.repairs.length
+                      ? "接受修复并导入"
+                      : open.length
+                        ? "已了解，确认导入"
+                        : "确认导入"}
               </button>
             )}
             <button
@@ -513,7 +602,7 @@ export function ImportPanel({
               disabled={busy}
               onClick={() => send({ type: "cancel-import" })}
             >
-              {outline ? "返回修改" : "重新选择"}
+              {outline || tripReply ? "返回修改" : "重新选择"}
             </button>
             {copy && (!outline || blocked) && (
               <CopyButton phase="repair" language="zh-CN" content={copy.content} />

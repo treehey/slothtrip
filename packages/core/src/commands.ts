@@ -49,7 +49,15 @@ export interface ExpenseChanges {
   booking_status?: NonNullable<Expense["booking_status"]> | null;
 }
 
+export interface RoadUpdate {
+  fromItemId: string;
+  toItemId: string;
+  from: Geo;
+  to: Geo;
+  suggestion: AppliedRouteValues;
+}
 export type WorkspaceCommand =
+  | { type: "apply-road-legs"; commandId: string; dayId: string; legs: RoadUpdate[] }
   | { type: "append-day"; commandId: string; newDayId: string }
   | {
       type: "add-place";
@@ -122,6 +130,7 @@ const WORKSPACE_COMMAND_TYPES = [
   "return-item-to-candidate-pool",
   "confirm-place-match",
   "apply-route-suggestion",
+  "apply-road-legs",
   "set-manual-transport",
   "lock-value",
   "unlock-value",
@@ -262,6 +271,28 @@ export function executeWorkspaceCommand(
         if (geoChanged) markPlaceRoutesStale(draft, command.placeId);
         break;
       }
+      case "apply-road-legs":
+        for (const leg of command.legs) {
+          const id = "segment_before:" + leg.toItemId;
+          const segment: WorkspaceTransportSegment = draft.transportSegmentsById[id] ?? {
+            id,
+            dayId: command.dayId,
+            destinationItemId: leg.toItemId,
+            mode: leg.suggestion.mode,
+            locked: false,
+            extensions: {},
+            origin: "provider",
+            status: "current",
+            fileSource: "map"
+          };
+          segment.fromPlaceId = draft.itemsById[leg.fromItemId]!.place_id;
+          segment.toPlaceId = draft.itemsById[leg.toItemId]!.place_id;
+          applySuggestion(segment, leg.suggestion, "provider");
+          // Accepting a routing estimate does not verify a journey or traffic conditions.
+          segment.fileStatus = "suggested";
+          draft.transportSegmentsById[id] = segment;
+        }
+        break;
       case "apply-route-suggestion":
         applySuggestion(
           draft.transportSegmentsById[command.segmentId]!,
@@ -362,10 +393,60 @@ function followingDate(date: string): string | undefined {
   return d.toISOString().slice(0, 10);
 }
 
+export function canSaveRoad(segment?: WorkspaceTransportSegment) {
+  if (!segment) return true;
+  if (
+    segment.locked ||
+    segment.expenseId ||
+    segment.note ||
+    !canApplySuggestedValue(segment.origin, "provider").allowed
+  )
+    return false;
+  return (
+    (segment.fileSource === "map" && ["walk", "bike", "car"].includes(segment.mode)) ||
+    (!segment.fileSource &&
+      segment.mode === "custom" &&
+      segment.distanceKm == null &&
+      segment.durationMinutes == null)
+  );
+}
 function validateCommand(
   workspace: WorkspaceDocument,
   command: WorkspaceCommand
 ): CommandFailure | undefined {
+  if (command.type === "apply-road-legs") {
+    const order = workspace.itemOrderByDayId[command.dayId];
+    const seen = new Set<string>();
+    if (!order || !Array.isArray(command.legs) || !command.legs.length) return fail("TRANSPORT");
+    for (const leg of command.legs) {
+      if (
+        !leg ||
+        !isValidAppliedRouteValues(leg.suggestion) ||
+        !["walk", "bike", "car"].includes(leg.suggestion.mode) ||
+        leg.suggestion.durationMinutes == null ||
+        leg.suggestion.distanceKm == null
+      )
+        return fail("TRANSPORT_VALUES");
+      const index = order.indexOf(leg.toItemId);
+      if (
+        index < 1 ||
+        order[index - 1] !== leg.fromItemId ||
+        seen.has(leg.toItemId) ||
+        !canSaveRoad(workspace.transportSegmentsById["segment_before:" + leg.toItemId])
+      )
+        return fail("TRANSPORT");
+      seen.add(leg.toItemId);
+      const matches = (id: string, geo: Geo) =>
+        geo?.crs === "WGS84" &&
+        !hasCoordinateChanged(
+          workspace.placesById[workspace.itemsById[id]?.place_id ?? ""]?.geo,
+          geo
+        );
+      if (!matches(leg.fromItemId, leg.from) || !matches(leg.toItemId, leg.to))
+        return fail("TRANSPORT");
+    }
+    return;
+  }
   if (command.type === "append-day") {
     const last = workspace.dayOrder.at(-1);
     return !isTripSpecStableId(command.newDayId) ||
@@ -780,6 +861,8 @@ function remove(values: string[], id: string): void {
   if (index >= 0) values.splice(index, 1);
 }
 function affectedIds(command: WorkspaceCommand, workspace: WorkspaceDocument): string[] {
+  if (command.type === "apply-road-legs")
+    return command.legs.map((leg) => "segment_before:" + leg.toItemId);
   if (command.type === "append-day") return [command.newDayId, "trip"];
   if (command.type === "add-place")
     return [command.newPlaceId, command.newId, ...(command.target ? [command.target.dayId] : [])];

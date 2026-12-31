@@ -1,10 +1,12 @@
 import type {
   EditableItemField,
+  RoadUpdate,
   ExpenseChanges,
   TripIssue,
   WorkspaceHistory
 } from "@slothtrip/core";
 import type { ImportPreview, ImportRequest } from "@slothtrip/importer";
+import type { TripReview } from "./tripReply.js";
 import type { Booking, Geo, Money, Source, TimeSpec } from "@slothtrip/schema";
 import type { AutosaveStatus, SnapshotRecord, WorkspaceRecord } from "@slothtrip/storage";
 
@@ -26,6 +28,7 @@ export type StructuredInputSource =
   | { kind: "paste"; text: string; fileName: "pasted-trip.json" | "pasted-trip.yaml" };
 export interface ImportConfirmation {
   previewId: string;
+  reviewed?: boolean;
   acceptedRepairIds: string[];
   confirmedIssueIds: string[];
 }
@@ -38,7 +41,7 @@ export interface StudioState {
   selection: SelectionState;
   import: {
     phase: "idle" | "reading" | "preview" | "committing" | "failed";
-    preview?: ImportPreview;
+    preview?: ImportPreview & { review?: TripReview };
   };
   history: WorkspaceHistory;
   persistence: { status: AutosaveStatus; snapshots: SnapshotRecord[] };
@@ -50,12 +53,14 @@ export interface StudioState {
 }
 
 export type StudioIntent =
+  | { type: "apply-road-legs"; dayId: string; legs: RoadUpdate[] }
   | { type: "open-example" }
   | { type: "append-day" }
   | { type: "cancel-import" }
   | { type: "flush" }
   | { type: "confirm-place-match"; placeId: string; geo?: Geo }
   | { type: "copy-guidebook"; material: string; preferences: string; inChat?: boolean }
+  | { type: "copy-trip-reply"; content: string }
   | {
       type: "add-place";
       name: string;
@@ -75,7 +80,7 @@ export type StudioIntent =
       phase: "discuss" | "generate" | "repair";
       language: "zh-CN" | "en";
     }
-  | { type: "import-content"; source: StructuredInputSource }
+  | { type: "import-content"; source: StructuredInputSource; tripReply?: boolean }
   | { type: "confirm-import"; decision: ImportConfirmation }
   | { type: "select-day"; dayId: string }
   | { type: "select-item"; itemId?: string }

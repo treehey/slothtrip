@@ -2,6 +2,7 @@ import { useRef, useState, useLayoutEffect, useEffect } from "react";
 import type { Geo } from "@slothtrip/schema";
 import { fetchAtlas, fitsAtlas, type Atlas } from "./maps/atlas.js";
 import { InteractiveMap } from "./maps/WestLake.js";
+import type { Roads } from "./maps/useRoads.js";
 import { usable } from "./maps/mercator.js";
 import { loadPlaces } from "./maps/gazetteer.js";
 import { PlaceSearch } from "./maps/PlaceSearch.js";
@@ -79,6 +80,7 @@ function OrderNode({
 }
 
 export function Route({
+  roads,
   plan,
   preferGeo = false,
   all,
@@ -86,6 +88,7 @@ export function Route({
   pick
 }: {
   plan: PlanData;
+  roads: Roads;
   preferGeo?: boolean;
   all: boolean;
   setOverview: (value: boolean) => void;
@@ -278,6 +281,7 @@ export function Route({
       )}
       {map && (
         <InteractiveMap
+          roads={roads}
           key={(world ? "world" : "local") + (mode === "all" ? "all" : "day")}
           atlas={world ? undefined : (atlas ?? undefined)}
           center={center}
